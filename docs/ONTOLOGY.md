@@ -1,6 +1,6 @@
 # ONTOLOGY
 
-The implementation reference for Fai Helpers: what exists, what each thing carries, and the rules. It describes the current design only. This document covers the docmem core and its storage; the agent loop, chat, task harness and the service interface are not yet written here.
+The implementation reference for Fai Helpers: what exists, what each thing carries, and the rules. It describes the current design only. It covers the docmem core and its storage, the agent loop, chat, the task harness, and the service interface.
 
 Tags: **[D]** decided by the user. **[P]** proposed by Claude, pending review. **[T]** tunable number. **[D, unbuilt]** decided but not yet in code. Each entity and rule names what it **Serves**. Goals are `G-n`, open questions `Q-n`; criteria in CRITERIA.md are `R-n`.
 
@@ -82,6 +82,122 @@ Nodes have no type field. They are told apart by context. Context conventions in
 
 *Serves: G-2.* The result of a search: the matching node, the id path from its root down to it, and a snippet of the text around the first match, or no snippet when only a context field matched.
 
+### Call
+
+*Serves: G-3.* One parsed tool call from a model response: a function name and a list of string arguments, in order.
+
+### Command result
+
+*Serves: G-3.* What a command hands back to the loop.
+
+| Field | Type | Notes |
+|---|---|---|
+| success | bool | |
+| result | text | On success, the whole text the model sees. On failure, a bare message the loop labels. |
+| last_id | node id or none | Set by commands that move the `last` reference. |
+| terminate | suspend, finish or none | Set only by the two run-ending commands in a task run. |
+| summary | text or none | The finish summary. |
+
+### Command router
+
+*Serves: G-3.* Dispatches a call to its command and holds the `last` reference for one response. There are two: the task router, where `suspend` and `finish` end the run, and the chat router, where both fail with "no-op outside a task run".
+
+### Chat docmem
+
+*Serves: Inspectable, G-2.* The conversation of one agent. A docmem is a chat exactly when its root has `context_type = chat_session`. Its children are message nodes and summary nodes in time order. A chat's root id starts with `chat_` by convention only; nothing tests the prefix. The root's text is a short label for the run.
+
+### Message node
+
+*Serves: Inspectable.* A child of a chat root with context `message:role:<user|assistant|tool>`. Its text is the message. Command results and nudges are user-role messages.
+
+### Model reply
+
+*Serves: G-4.* What one model call returns: `content` (text) and `usage` (`prompt_tokens`, `completion_tokens`).
+
+### Api error
+
+*Serves: G-1.* A failed model call. `blame` is `service` (network, provider or account; nothing about the request caused it) or `request` (this request was refused or could not complete). `retryable` marks the service failures worth repeating unchanged.
+
+### Agent run
+
+*Serves: G-1.* One execution of the agent loop over one chat docmem. Options, all required:
+
+| Option | Type | Notes |
+|---|---|---|
+| summary_line | text | Written to the chat root's text. |
+| max_depth | integer | Turn limit. |
+| token_limit | integer or none | Tokens the run may spend. |
+| cancel | token | Checked before each model call and each command. |
+| nudge | (message function, limit) or none | Reply to a tool-less response. |
+| read_set | list of node ids or none | None: every non-chat docmem is shown. |
+| lens | root id or none | A docmem shown as a system prompt. |
+
+Result: `reason` (finish, suspend, no_commands, depth_limit, budget), `summary`, `final_response`, `work_done` (a command other than suspend or finish succeeded), `usage` (summed over the run). A cancelled run and a failed model call end the run with an error instead; the usage so far is still readable.
+
+### Task docmem
+
+*Serves: G-1, Steerable.* A docmem whose root has context `task_list:<label>:<creation timestamp>`. Its tree is the work queue. The root is not a task; its text holds a state block carrying only `read` and `updated`.
+
+### Task node
+
+*Serves: G-1.* A node with `context_type = task`. `context_name` is the lens root id or empty. Its text is a state block, a newline, then the instruction. Its children are subtasks. Task nodes are writable.
+
+### State block
+
+*Serves: Inspectable, Plain.* `{key=value, key=value}` at the very start of a task node's text. Keys are lowercase identifiers; values contain no comma or brace; a list value is space-separated.
+
+| Key | Written by | Meaning |
+|---|---|---|
+| status | harness, worker | queued, running, waiting, done, failed |
+| attempts | harness | runs started; no rule reads it |
+| failures | harness | consecutive runs that ended without progress |
+| retry_limit | worker, user | limit on `failures` for this task; RETRY_LIMIT when absent |
+| model | worker, user | model id for this task; the session's model when absent |
+| chat | harness | root id of this task's chat docmem |
+| read | worker, user | read-set: node ids to show the worker |
+| tokens_in | harness | prompt tokens spent on this task, all runs |
+| tokens_out | harness | completion tokens spent on this task, all runs |
+| updated | harness | time of the harness's last write to the block |
+
+Other keys are carried along untouched.
+
+### Task summary node
+
+*Serves: G-1, Inspectable.* A summary node with context `summary:task:<done|failed>` placed over a finished task by folding. It is the record that the task ended and how; the status left on the task beneath it is archival. Nothing beneath it is ever run.
+
+### Lens
+
+*Serves: G-3.* A docmem shown to a worker as a system prompt, named by the task node's `context_name`.
+
+### Read-set
+
+*Serves: G-2, G-4.* The node ids expanded into a worker's context: the task root, plus every id in the `read` key of the task and of each ancestor up to the root.
+
+### Harness
+
+*Serves: G-1.* The scheduler for one task docmem. It is the only thing that picks tasks.
+
+| Field | Type | Notes |
+|---|---|---|
+| root | root id | The task docmem it is bound to. |
+| state | started or stopped | |
+| current | node id or none | The task being run. |
+| model | text | Session model, given at start. |
+| budget | integer or none | Session token budget, given at start. |
+| spent | integer | Tokens spent since start. |
+
+### Outcome
+
+*Serves: G-1.* How one task run ended: `finish`, `suspend`, `no_commands`, `depth_limit`, `error`, `aborted`, `service_error`, `budget`.
+
+### Server
+
+*Serves: Durable, G-1.* The one process. It owns the store, at most one harness run, at most one chat run, the focus registry, a ring of recent log lines, and the set of connected clients. **[D, unbuilt]**
+
+### Configuration
+
+*Serves: Plain.* **[D, unbuilt]** Environment variables, loaded from a `.env` file in the working directory when one exists: `FAIHELPERS_DB` (database path, required), `FAIHELPERS_PORT` (port, required), `OPENROUTER_API_KEY`.
+
 ## 2 Relations and invariants
 
 - **Global ids.** A node id names one node in the whole store. No operation needs a docmem to resolve an id.
@@ -96,6 +212,19 @@ Nodes have no type field. They are told apart by context. Context conventions in
 - **Atomic operations.** **[D, unbuilt]** Every store operation either completes or leaves the store as it was.
 - **Explicit creation.** **[D, unbuilt]** A docmem exists only after an explicit create. Reading a root that does not exist is an error and creates nothing.
 - **Traversal only.** Serializing a docmem is a tree walk; it generates no text.
+- **One chat test.** Whether a docmem is a chat is decided in one place, by its root's context type. **[D, unbuilt]**
+- **No automatic summaries.** The agent loop never creates a summary node. Chat history is compressed only when an agent or the user adds a summary.
+- **Sequential tasks.** A harness runs one task at a time.
+- **One harness run.** At most one harness is started in the process, whatever the number of task docmems. **[D, unbuilt]**
+- **One chat run.** At most one chat run is active. A chat run and a harness run may be active together. **[D, unbuilt]**
+- **Write ownership by node.** While a task runs: the harness writes only that task's state block and the task root's `read` key; the worker owns every other write it makes through commands; the user may append new task nodes under the task root. A node's hash does not cover its siblings or children, so these writers do not collide.
+- **Harness status wins.** The status the harness writes when a run ends replaces any status the worker wrote.
+- **No side tables.** Everything the harness needs is in node text and context.
+- **Runs outlive clients.** A harness or chat run belongs to the server, not to a connection. **[D, unbuilt]**
+- **Nothing starts itself.** After a restart no run is active until a client starts one. **[D, unbuilt]**
+- **Key stays home.** The OpenRouter key is never sent to a client. **[D, unbuilt]**
+- **Local only.** The server listens on the loopback address only. **[D, unbuilt]**
+- **Thin client.** The web UI holds no docmem, loop or harness logic; every action is one interface command. **[D, unbuilt]**
 
 ## 3 Storage and interchange
 
@@ -403,6 +532,452 @@ each rule above that writes runs in exactly one transaction and commits or rolls
 no transaction stays open across a model call or a wait
 ```
 
+### Pytool grammar
+*Serves: G-3, Plain.* [D] The only syntax in which a model calls tools: function calls with string-literal arguments.
+```
+block    = zero or more calls; whitespace, newlines and comments may separate them but are not required
+call     = name "(" [ string { "," string } [ "," ] ] ")"
+name     = letter or "_", then letters, digits, "_" or "-"; kept exactly as written
+comment  = "#" to end of line, outside strings
+whitespace and newlines are free around every token
+anything else (bare words, numbers, keyword arguments, nested calls, a name with no parentheses): parse error
+```
+
+### Pytool string literals
+*Serves: G-3.* [D]
+```
+forms: "..."  '...'  """..."""  '''...'''  and each with an r prefix (lowercase only)
+plain forms process escapes: \n \t \r \0 \a \b \f \v \\ \' \"
+an unrecognized escape keeps its backslash; no \x, \u, \U or \N
+r forms take every character literally up to the closing delimiter
+triple forms close only on three delimiter characters; all forms may span lines and may be empty
+when both could match, the triple form is tried before the single
+```
+
+### Block extraction
+*Serves: G-3.* [D]
+```
+a block opens at ```pytool (any letter case) wherever it appears, when only whitespace follows it up to a newline
+it runs to the next ``` wherever that appears, even inside a string argument, or to the end of the response when there is none
+```pytool with other text on the same line, or at the very end with no newline, opens nothing
+fences with any other label are ignored
+parse each block on its own; a block that fails contributes one parse error
+calls = all calls of all blocks, in order
+```
+
+### Validate, then execute
+*Serves: G-3.* [D]
+```
+no calls and no parse errors: the response is tool-less
+any parse error: run nothing; reply "error pytool: parse error: <message>" per failed block, joined by blank lines
+any call whose name is not a known command: run nothing; reply
+    "error pytool: unknown function(s): <names>. Available: <all names>"
+    names: each unknown name once, in order of first appearance, joined by ", "; all names: sorted, joined by ", "
+otherwise reset the last reference, then for each call in order:
+    cancelled: the run ends at once; outputs of calls already run in this response are not recorded
+    success: its result text is the output
+    failure: output "error <name>: <message>"; stop running further calls
+    a command that fails by raising: output "error <name>: execution error: <message>"; treated as a failure
+reply = the outputs joined by blank lines, as one user-role message
+```
+The call is never echoed back. **[D, unbuilt]** A parse error message says what was expected and what was found, with line and column.
+
+### Suspend and finish
+*Serves: G-1.* [D]
+```
+task router: suspend() -> "suspend: run suspended", terminate = suspend
+             finish(summary...) -> arguments joined by spaces, outer newlines trimmed;
+                                   empty: fail "requires a summary"; else "finish: task finished", terminate = finish
+chat router: both fail "no-op outside a task run"
+suspend ignores any arguments
+a terminator takes effect after the remaining calls of the response have run
+a second terminator in the same response replaces the first, summary included
+a later call in the same response that fails cancels it: the failure output gains
+    " (suspend cancelled)" or " (finish cancelled)" and the run continues;
+    a failing terminator cancels an earlier one the same way
+```
+
+### Last reference
+*Serves: G-3.* [D]
+```
+in a node-id argument, the literal "last" means the node most recently placed or content-updated
+    by this router in the current response
+set by: create node, copy, move, add summary (the node placed) and update content (the node updated)
+left alone by: update context, delete, queries, create docmem
+cleared at the start of each response
+used with nothing to point at: fail "no last node in this response: nothing has been placed or updated yet"
+results show the resolved id, never the word
+```
+
+### Agent commands
+*Serves: G-3.* [D] The commands a model can call. Each success text begins with the command name and a colon.
+
+| Command | Arguments | Success text |
+|---|---|---|
+| docmem_create | root_id | `created docmem <id>`; fails if the id names an existing docmem, saying how to add to it instead |
+| docmem_create_node | mode, node_id, context_type, context_name, context_value, [content] | `created <new> as last child of <id>` / `before <id>` / `after <id>` |
+| docmem_update_content | node_id, [content] | `updated <id>` |
+| docmem_update_context | node_id, context_type, context_name, context_value | `updated <id>` |
+| docmem_delete | node_id | `deleted <id>` |
+| docmem_structure | node_id | newline, then the structure lines |
+| docmem_search | node_id, pattern, [mode] | newline, then per hit `- <metadata line>`, `  path: a > b > c`, `  match: <snippet or (context field)>`; `(no matches)`; a truncation line when cut |
+| docmem_focus | root_node_id, node_id | focused or cleared, naming the root; fails when the node is not in that docmem |
+| docmem_add_summary | context_type, context_name, context_value, content, start_node_id, end_node_id | `created summary <new> over <start> through <end>` |
+| docmem_move_node | mode, node_id, target_id | `moved <id> to last child of <target>` / `before` / `after` |
+| docmem_copy_node | mode, node_id, target_id | `created <copy> as last child of <target>, a copy of <id>` / `before` / `after` |
+| docmem_get_all_roots | | newline, then the roots as indented JSON |
+| hello_world | | `Hello, World!` |
+| suspend, finish | | see Suspend and finish |
+
+```
+checks run in this order: last reference, argument count, mode, context fields (for move: same docmem), then the store
+too few arguments: fail "<command> requires <usage>", the usage being the argument names of the table,
+    each in angle brackets, optional ones also in square brackets
+mode other than append-child, before or after: fail "Mode must be append-child, before, or after"
+a missing or empty optional content is the empty string; a missing or empty search mode is literal
+arguments beyond those listed are ignored
+a mutating command names the node it created or moved first, then the anchor
+focus on the root itself clears the focus
+```
+
+Texts a model sees, exactly:
+
+```
+docmem_create on an existing id:
+  docmem <id> already exists, nothing was created. To add to that docmem, call docmem_create_node("append-child", "<id>", ...). To start a new docmem, call docmem_create with an id not in the $ System.docmem_roots() list.
+docmem_focus set:
+  docmem_focus: focused, docmem <root> will serialize only the subtree of <node> into context. Call docmem_focus("<root>", "<root>") to restore the full tree.
+docmem_focus cleared:
+  docmem_focus: cleared, docmem <root> will serialize its full tree into context
+docmem_focus failures:
+  node not found: <id>
+  node <id> does not belong to docmem <root> (its root is <actual root>)
+docmem_search truncation line:
+  [truncated: first <n> matches shown; narrow the pattern or search a smaller subtree]
+docmem_add_summary with an empty start or end id:
+  docmem_add_summary requires both start-node-id and end-node-id
+docmem_move_node across docmems:
+  docmem_move_node requires node-id and target-id to have the same root node. You can only move nodes within a docmem. Node root: <a>, Target root: <b>
+docmem_get_all_roots: every root by created_at as JSON indented two spaces, each an object with keys in this order:
+  id, parentId, text, order, tokenCount, createdAt, updatedAt, contextType, contextName, contextValue, readonly
+```
+
+### Context field form
+*Serves: G-3.* [D] Applied by agent commands only; other writers are not limited.
+```
+each context field is trimmed
+not a string, longer than CONTEXT_FIELD_MAX, or an empty context_type: fail
+    "<command> requires <field> to be a string of length 0 to 24", with ", got length <n>" appended when too long
+    field is context_type, context_name, context_value or root-id
+context_name and context_value may be empty
+docmem_create's root id: 1 to CONTEXT_FIELD_MAX characters after trimming              [D, unbuilt]
+```
+
+### Tool prompts
+*Serves: G-3.* [D] Three fixed texts (pytool syntax, system commands, docmem commands) held as code constants and sent together as one system message. Commands are documented as Python function signatures with docstrings.
+
+### Chat session creation
+*Serves: G-2.* [D]
+```
+create a root with the given id and context chat_session:date:<now>
+```
+
+### Message list
+*Serves: G-2, G-3, G-4.* [D] What the model is sent on each call, most stable first.
+```
+1. root prompt: the serialized root-prompt docmem (omitted when missing or empty)
+2. lens: the serialized lens docmem, when the run has one (omitted when missing or empty)
+3. the tool prompts
+4. roster: "$ System.docmem_roots()", a blank line, then every root id that is not a chat, sorted by code unit, one per line
+5. docmem context messages, least recently updated first, ties by id:
+       no read-set: one per docmem that is neither a chat nor the root prompt, expanded from its
+                    focus node when set, else its root
+       read-set:    one per id in the read-set, expanded from that node, focus ignored
+       each expanded to EXPAND_MAX_TOKENS; "last updated" is the newest updated_at among the nodes shown
+6. the chat's children in order:
+       message node, role user or assistant: {role, content: text}
+       message node, role tool: {role: "tool", content: text}
+       summary node: {role: "assistant", tool_calls: [{id: "call_<node id>", type: "function",
+                        function: {name: "summary", arguments: "{}"}}]}
+                     then {role: "tool", tool_call_id: "call_<node id>", name: "summary",
+                           content: the JSON text of {"text": <summary text>}}
+       any other child, or a message node with another role: skipped
+parts 1 to 5 are system-role messages; parts 1 to 3 each carry cache_control: {type: "ephemeral"} on the message
+a read-set id that names no node, and an expansion that returns no nodes, are skipped
+```
+
+### Context message
+*Serves: G-2, G-3.* [D]
+```
+optional first line when focused:
+  [focus: showing only the subtree of <node> within docmem <root>; call docmem_focus("<root>", "<root>") to restore the full tree]
+optional next line when the budget cut the expansion:
+  [partial: <shown> of <total> nodes shown (token budget); call docmem_structure("<start>") to see the omitted subtrees]
+a blank line after any marker
+then one block per node in preorder: the metadata line indented two spaces per depth below the start, a newline, the text
+blocks separated by a blank line
+```
+
+### Model request
+*Serves: G-3, G-4.* [D]
+```
+POST https://openrouter.ai/api/v1/chat/completions with bearer authorization and the header X-Title: FAI Helpers
+body: model, messages, temperature = TEMPERATURE, max_tokens = MAX_TOKENS, reasoning: {enabled: REASONING}
+not streamed; each HTTP request, body included, must finish within REQUEST_TIMEOUT
+a completed reply with empty content and finish reason "stop" that names its provider:
+    ask once more with provider: {ignore: [<that provider>]}; only the second reply's usage counts
+usage = the reply's prompt and completion token counts; zero when it reports none
+```
+
+Error texts, each prefixed `API Error: `. They become log lines, retry notices and the text of a failed task's summary.
+
+```
+HTTP error:            the body's error.message, else its message, else "HTTP <status>: <status text>"
+error inside a choice: Provider error in response: <message>
+network failure:       Network failure: <message>
+timeout:               Request timed out after <REQUEST_TIMEOUT>s
+no choices:            Invalid response structure - no choices array
+empty, reason length:  Response truncated (finish_reason=length) - the model ran out of tokens before producing content, likely spent on reasoning; increase maxTokens
+empty, has reasoning:  Model returned reasoning but no message content (<detail>)
+empty otherwise:       Empty message content (<detail>)
+detail = finish_reason=<r>, native_finish_reason=<n>, message keys=[<keys>]
+retry notice:          <error text>; retrying in <n>s
+```
+
+### Retry and blame
+*Serves: G-1.* [D]
+```
+network failure, HTTP 408, 429, 5xx, provider error in the body: blame service, retryable
+HTTP 401, 402:                                                  blame service, not retryable
+any other 4xx, the request timeout:                             blame request, not retryable
+no choices, empty content, a reply that is not JSON:            no blame; a plain error, not retried,
+                                                                charged to the task like a request failure
+a retryable failure is repeated after each of RETRY_DELAYS in turn; a notice goes out before each wait
+still failing after the last: the error stands
+cancelling during a wait ends the call at once
+```
+
+### Turn cycle
+*Serves: G-1.* [D]
+```
+write summary_line to the chat root; record the initial message as a user message
+repeat up to max_depth times:
+    cancelled: end with the cancelled error
+    usage so far >= token_limit: end with reason budget
+    build the message list; call the model; add its usage; record the reply as an assistant message
+    tool-less reply: see Nudge
+    otherwise validate and execute; record the outputs as one user message
+    a terminator stood: end with its reason and summary
+end with reason depth_limit
+```
+
+### Nudge
+*Serves: G-3.* [D]
+```
+count consecutive tool-less replies
+no nudge configured, or the count reached the nudge limit: end with reason no_commands
+otherwise record nudge.message(reply) as a user message and continue
+any reply with calls resets the count
+task runs use limit NUDGE_LIMIT and one of two messages; chat runs have no nudge
+native markup = the reply contains, case-sensitively, "<tool_call>", "<function_calls>", "<invoke ", or
+    "<" + one or more U+FF5C + "DSML" + one or more U+FF5C
+```
+
+The two nudge messages, exactly:
+
+```
+$ System.turn()
+
+Your last response ran no commands. Act with a pytool block, or call suspend() or finish(summary).
+```
+```
+$ System.turn()
+
+Your last response wrote native tool-call markup, which this system does not read. Only fenced ```pytool blocks run. Rewrite the same calls inside a pytool fence.
+```
+
+### State block parse and rewrite
+*Serves: Plain, Inspectable.* [D]
+```
+parse: the block is the first {...} in the text after optional whitespace
+       split on commas, each pair on its first "="; trim keys and values; skip empty pairs
+       no block: the state is {status=queued}; a pair with no "=": malformed, treated as empty, with a log warning
+rewrite: replace the block in place, all keys kept in their order; no block: put one on a new first line
+         the instruction is never touched
+```
+
+### Task selection
+*Serves: G-1, Steerable.* [D]
+```
+walk the task docmem in preorder, never descending into a summary node
+the first task node that is eligible is next:
+    status queued, or no status
+    status waiting, and none of its children is a task node
+no eligible task: the harness stops and says so
+```
+Selection restarts from the root every time, so the tree as it now stands decides what runs.
+
+### Run a task
+*Serves: G-1.* [D]
+```
+set each of attempts, failures, tokens_in, tokens_out that is absent to 0
+status = running; attempts += 1
+chat = the block's chat key when it names a chat docmem; else a new chat docmem "chat_" + NODE_ID_LENGTH generated characters, recorded in the key
+write the block
+model = the block's model key, else the session model
+run the agent loop: summary_line = "task <task id>", cancel = the harness's token, read_set per Read-set,
+                    lens = the task's context_name or none, token_limit = budget - spent or none,
+                    nudge per Nudge, max_depth = MAX_DEPTH, initial message per Task message
+add the run's usage to spent and to the task's token keys
+apply the Termination table; run the task-end step; select again unless the outcome stops the harness
+```
+
+### Read-set
+*Serves: G-2, G-4.* [D]
+```
+ids = [task root] + the read key of the task + the read key of each ancestor up to and including the root
+duplicates removed, first occurrence kept
+when a worker's docmem_create succeeds and the created id is not already in the running read-set:
+    add it to the running read-set at once, and append it to the task root's read key
+the id used is the one the command created, after trimming                                    [D, unbuilt]
+```
+A node named in a read-set is expanded even when it lies under a summary.
+
+### Task message
+*Serves: G-3.* [D] The first user message of a task run, a fixed text held as a code constant:
+```
+$ System.task("<task id>", chat="<chat id>")
+
+You are running task <task id> in the task docmem shown in your context. The task's text begins with a {key=value} state block, then your instruction. Do the instruction yourself, then call finish(summary). Every response must run commands or call suspend() or finish(). Only if the instruction is genuinely too large for one run, create child task nodes (context_type "task", text starting with {status=queued}) under your node and call suspend(); they run next, then you run again once they are folded. A child must do a part of your instruction, never restate it. Tasks queued after yours run in order once you finish; do not recreate them. To run later, move your node after a later sibling and call suspend().
+```
+
+### Termination table
+*Serves: G-1, G-4.* [D] Applied to the task's block as re-read after the run, since the worker may have moved or edited the node.
+
+| Outcome | failures | Status after | Fold | Harness |
+|---|---|---|---|---|
+| finish | 0 | done | done, with the summary | continues |
+| suspend, work done | 0 | waiting if it has child tasks, else queued | | continues |
+| suspend, no work done | +1 | as above | | continues |
+| no_commands | +1 | as above | | continues |
+| error, depth_limit | +1 | queued | | continues |
+| aborted | unchanged | queued | | stops (the user stopped it) |
+| service_error | unchanged | queued | | stops, reporting the error |
+| budget | unchanged | queued | | stops, reporting the budget |
+
+```
+error = a model failure with blame request, or any other failure of the run
+service_error = a model failure with blame service that survived its retries
+when failures reaches the task's retry limit: status = failed, fold as failed with the reason:
+    the error text, "depth limit reached", or "no progress"
+a task that vanished during its run is logged and skipped
+```
+
+### Ledger restore
+*Serves: G-1.* [D, unbuilt] A worker may rewrite its task text and drop the state block.
+```
+when a run ends, any of attempts, failures, chat, tokens_in, tokens_out missing from the re-read block
+is put back with the value the harness held when the run started, and a line is logged
+then the Termination table applies as usual
+```
+
+Log lines, exactly:
+
+```
+running <id> (attempt <n>, chat <chat>)
+<outcome> <id>; <status> (failures <f>, tokens <in> in <out> out)          plus ": <message>" for error
+API unavailable (<message>); stopped, tasks left queued
+token budget reached; stopped
+no eligible task; stopped                                                   not logged when the user stopped it
+task <id> vanished during its run
+reset stale running task <id> to queued
+warning: malformed state block on <id>; treating as empty
+stop requested
+<error text>; retrying in <n>s
+```
+
+### Fold
+*Serves: G-1, Inspectable.* [D]
+```
+add a summary over the task node alone, context summary:task:<done|failed>, text = the summary or reason
+```
+
+### Stale-running reset
+*Serves: G-1, Durable.* [D]
+```
+at start, before selecting: every task whose status is running becomes queued, with a log line
+```
+
+### Start and stop
+*Serves: G-1, Steerable.* [D]
+```
+start(root, model, budget): refuse if a harness is started, if the key is unset, if model is empty, or if root is not a task docmem
+    model and budget are fixed for the session; to change either, stop and start again                [D, unbuilt]
+    spent = 0; state = started; reset stale running tasks; select and run until an outcome stops it
+    or nothing is eligible; then state = stopped
+stop: cancel the run; the model call in flight is abandoned; the task ends as aborted; state = stopped
+```
+
+### Token ledger and session budget
+*Serves: G-4.* [D]
+```
+every model call's usage is added to the run, the task's tokens_in / tokens_out, and the session's spent
+budget is a positive whole number of tokens (prompt plus completion) or none
+before selecting: spent >= budget ends the session
+inside a run: the turn cycle ends as budget before the next model call; the commands of the reply
+    that crossed the line still run, and a finish or suspend among them ends the run the ordinary way
+```
+
+### Hand edits to tasks
+*Serves: Steerable.* [D]
+```
+add task(root, text, lens): append a task node "{status=queued}\n<text>" as the last child of the task root; allowed in every state
+edit text, requeue, move up or down, delete: refused while that task docmem's harness is started
+requeue: status = queued
+create task docmem(id): create a root with context task_list:<id>:<now>
+```
+
+### Chat run
+*Serves: G-2.* [D]
+```
+start chat(model): create the chat docmem, replacing any chat with the same id
+send(text): trim the text; refuse an empty one; refuse while a chat run is active ("a chat run is active")    [D, unbuilt]
+            run the agent loop with the chat router, no read-set, no lens, no nudge, no token limit, max_depth = MAX_DEPTH
+            summary_line = the text when it has at most CHAT_LABEL_LENGTH characters, else its first
+                           CHAT_LABEL_LENGTH - 3 characters followed by "..."
+continue: send("Please continue.")
+stop: cancel the active chat run and its model call in flight; no run active: an error reply      [D, unbuilt]
+```
+There is one user-facing chat. Starting a chat replaces it.
+
+### Requests and events
+*Serves: Plain, Steerable.* [D, unbuilt]
+```
+a client message is JSON {id, cmd, args}
+every message gets exactly one reply: {id, ok: true, result} or {id, ok: false, error}
+unknown cmd, bad args, malformed JSON: an error reply (id null when it could not be read); the socket stays open
+events are JSON {event, ...} with no id, sent to every connected client
+a new connection is sent nothing until it asks
+```
+
+### Process lifecycle
+*Serves: Durable, G-1.* [D, unbuilt]
+```
+start: load .env when present; FAIHELPERS_DB or FAIHELPERS_PORT missing: exit naming it
+       open the store; seed; listen on 127.0.0.1:<port>; serve web/ at / and the socket at /ws
+no run is started. A missing OPENROUTER_API_KEY only makes harness and chat starts fail with a clear error
+shutdown: cancel any run (its task ends as aborted when there is time; otherwise the stale-running reset repairs it)
+```
+
+## 5 Agents
+
+Two kinds of agent run under the same rules and the same commands.
+
+- **Chat agent.** Started by the user. Sees the root prompt, the tool prompts, the roster, and every docmem that is not a chat or the root prompt. For it `suspend` and `finish` are failing commands, so one of them also stops the remaining calls of its response.
+- **Worker.** Started by the harness on one task. Sees the root prompt, its lens, the tool prompts, the roster, the task docmem (summaries shown, their children hidden), and its read-set. It cannot widen its own view except by creating a docmem. It may write to any node by id, including ones it cannot see, create child tasks or sibling tasks, move its own task, and write keys into its state block.
+
+Neither agent sees chat docmems in its context, including its own conversation as nodes; the conversation reaches it as messages.
+
 ## 6 Numbers [T]
 
 | Name | Value | Unit |
@@ -414,6 +989,110 @@ no transaction stays open across a model call or a wait
 | ORDER_WEIGHT | 0.2 | fraction of the gap, from its lower side |
 | SEARCH_LIMIT | 50 | hits |
 | SNIPPET_RADIUS | 60 | characters each side of the match |
+| EXPAND_MAX_TOKENS | 20000 | estimated tokens per context message |
+| CONTEXT_FIELD_MAX | 24 | characters, for agent commands |
+| MAX_DEPTH | 100 | turns per run |
+| NUDGE_LIMIT | 3 | consecutive tool-less replies |
+| RETRY_LIMIT | 3 | consecutive unproductive runs of a task |
+| MAX_TOKENS | 32000 | completion tokens per model call, hidden reasoning included |
+| TEMPERATURE | 0.7 | |
+| REASONING | on | sent as the provider's reasoning switch |
+| REQUEST_TIMEOUT | 300 | seconds |
+| RETRY_DELAYS | 5, 20, 60, 180 | seconds |
+| CHAT_LABEL_LENGTH | 80 | characters |
+| LOG_RING | 500 | harness log lines kept in memory |
+
+## 7 Commands and events [D, unbuilt]
+
+The interface between the server and any client. Everything goes over one WebSocket at `/ws`; HTTP serves only the static files of the web UI.
+
+A node is sent as `{id, parent_id, text, order, token_count, created_at, updated_at, context_type, context_name, context_value, readonly}`. The hash is not sent.
+
+### Commands
+
+Every command re-checks its own legality; an illegal one returns `ok: false` and changes nothing.
+
+| Command | Args | Result | Notes |
+|---|---|---|---|
+| roots.list | | nodes | every root, by created_at |
+| tree.get | root | nodes in preorder | whole docmem |
+| node.get | id | node or null | |
+| docmem.expand | id, max_tokens | {nodes, total} | Expand to length |
+| docmem.serialize | id | text | |
+| docmem.structure | id | text | |
+| docmem.search | id, pattern, mode | {hits, truncated} | |
+| docmem.create | id | node | root with context root:purpose:document |
+| docmem.delete | id | | deletes the docmem; refused for a task docmem whose harness is started |
+| node.create | mode, anchor, context_type, context_name, context_value, text | node | |
+| node.update_content | id, text | node | |
+| node.update_context | id, context_type, context_name, context_value | node | |
+| node.delete | id | | |
+| node.move | mode, id, target | node | |
+| node.copy | mode, id, target | node | |
+| node.add_summary | context_type, context_name, context_value, text, start, end | node | |
+| toml.export | root | text | |
+| toml.export_all | | text | every docmem, each led by a comment naming its root |
+| toml.import | text | root ids | one or several docmems |
+| text.import | name, text, mode | root id | mode is lines or paragraphs |
+| seed.list | | ids | the seed docmems |
+| seed.reseed | id | | |
+| chat.start | model | chat id | |
+| chat.send | text | | replies when the run is accepted, not when it ends |
+| chat.continue | | | |
+| chat.stop | | | cancels the active chat run |
+| chat.transcript | | messages | role and text, in order |
+| chat.status | | {working, model, last request stats} | |
+| tasks.create | id | node | a task docmem |
+| tasks.start | root, model, budget | | budget is a positive integer or null |
+| tasks.stop | | | |
+| tasks.add | root, text, lens | node | |
+| tasks.edit | id, text | node | |
+| tasks.requeue | id | node | |
+| tasks.move | id, direction | node | direction is up or down, among siblings |
+| tasks.delete | id | | |
+| tasks.status | | {state, root, current, model, budget, spent} | |
+| tasks.log | | lines | the recent log lines |
+
+Node edits made through `node.*` on a task node are refused under the same rule as `tasks.edit`.
+
+### Events
+
+| Event | Fields | Sent when |
+|---|---|---|
+| docmem_changed | root, node or null | any write to a docmem, by a client, a chat run or the harness |
+| roots_changed | | a docmem is created or deleted |
+| harness | state, root, current, budget, spent | the harness starts, stops, or moves to another task, and after each run's token count is added |
+| log | at, line | the harness logs a line |
+| chat_turn | chat, role, text | a message is recorded in the user-facing chat |
+| chat_status | working, context_length, max_tokens, reasoning | a chat run starts or ends, and before each model call |
+| retry_wait | source, message, delay_ms | a model call is about to wait before retrying; source is chat or harness |
+
+Every client receives every event. There is one user, so nothing is filtered.
+
+### Client contract
+
+The client may call the commands and read the events, nothing else. It does not compute orders, hashes, token counts, eligibility or state blocks; it shows what it is sent.
+
+## 8 How it is used, and abused
+
+Normal use: the user creates a task docmem, adds tasks, picks a model and a budget, and starts the harness. Workers do the tasks, decompose large ones into child tasks, and fold each finished task under a summary. The user watches the tree and the log, adds tasks while it runs, and uses the chat agent to inspect or queue work. A worker defers a task by moving its node later and suspending; it decomposes by creating child tasks and suspending, after which the children run and the parent runs again with their summaries in view.
+
+| Abuse or accident | Prevention | Criteria |
+|---|---|---|
+| A second start while a harness is running | Start refuses; the running harness is untouched | Start and stop |
+| A hand edit to the running task | Edits other than add task are refused while started | Hand edits to tasks |
+| A worker reruns forever without acting | A bare suspend or tool-less run counts as a failure; the retry limit folds the task as failed | Termination table |
+| An outage fails every queued task | Service failures are retried, then stop the harness without charging the task | Retry and blame, Termination table |
+| A run spends without limit | The session budget ends the run and stops the harness; max_depth bounds any one run | Token ledger and session budget |
+| A worker "creates" a docmem that exists and writes into the wrong tree | docmem_create refuses an existing id | Agent commands |
+| A model puts content into context fields | The length limit on agent commands | Context field form |
+| A stale id from an earlier turn misplaces a node | The last reference is cleared at each response | Last reference |
+| A worker overwrites its own state block | The harness restores its keys when the run ends | Ledger restore |
+| A worker moves its task under a summary and hides it for good | Not prevented; the user can move it back | |
+| The chat or lens of a task is deleted | Allowed. The task starts a fresh chat; a missing lens is left out | Run a task, Message list |
+| The server stops mid-run | The task is left running; the next start resets it to queued | Stale-running reset |
+| A client sends a command for a missing node | An error reply; nothing changes | Requests and events |
+| Another machine tries to connect | The server listens on loopback only | Process lifecycle |
 
 ## Open questions
 
