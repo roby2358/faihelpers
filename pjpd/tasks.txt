@@ -52,14 +52,6 @@ Add a "sensory" docmem to the chat context: ambient situational information such
 ----
 Priority:   60
 Status: ToDo
-ID: stop-budget-uyg6
-Created: 2026-09-07T00:33:57Z
-Updated: 2026-09-07T00:33:57Z
-
-Add a Stop button wired to an AbortController that cancels the running AgentLoop and any delegated children, retry with backoff for 5xx and network errors in OpenRouterAPI, and a per-run token budget that terminates the loop with a budget_exhausted reason. Required before an unattended task queue can run safely.
-----
-Priority:   60
-Status: ToDo
 ID: model-record-fmjt
 Created: 2026-09-14T00:27:49Z
 Updated: 2026-09-14T00:27:49Z

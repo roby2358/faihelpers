@@ -219,3 +219,20 @@ The harness's idle state (started but nothing eligible) is gone: an empty queue 
 
 **Rationale.** The binding was vestigial. Every node lookup already went by id alone against the single shared table, so a command on a docmem-bound instance could edit or delete a node in any other docmem, while the class shape suggested otherwise. The commands that do confine (`docmem_focus` with its root argument, `docmem_move_node` with its same-root check) do so explicitly. Making the class honest removes a parameter from every router call, and leaves the read-set as the mechanism that decides which ids a worker can see, consistent with keeping context under harness and user control.
 
+## 2026-11-30: Service failures stop the harness instead of charging the task
+
+**Delta.** `OpenRouterAPI` rejects with an `ApiError` that carries `blame` (`service` or `request`) and `retryable`. It repeats retryable service failures (network, 408, 429, 5xx, provider error in the body) after 5, 20, 60, and 180 seconds and reports each wait through a required `onRetry` callback. The harness has a new uncharged outcome, `service_error`: the task returns to `queued` with `failures` unchanged and the harness stops. Request errors (other 4xx, client timeout, empty content) still add to `failures`. `chat()` resolves to `{ content, usage }`.
+
+**Rationale.** Every API error used to count against the running task and requeue it with no delay, so a rate limit, an expired key, or a dropped connection folded each task as failed after three instant attempts and moved on to burn the next. An outage could empty the queue in seconds for a cause no task had. Backoff rides out the short failures; stopping with the queue intact is the right response to the long ones, since Start resumes from the same task. 403 is classed with the request because OpenRouter uses it for moderation refusals of the input. A client timeout stays with the request: it usually means a generation too long for the window, and retrying it for free would loop.
+
+## 2026-11-30: Token ledger and session budget
+
+**Delta.** `AgentLoop` sums the usage of its model calls (`loop.usage`, also in the run result) and takes a required `tokenLimit` option; at the limit it ends the run as `budget` before the next model call. The harness writes cumulative `tokens_in` and `tokens_out` keys on each task, keeps a session total, and takes a required `tokenBudget` getter read at Start. `budget` is an uncharged outcome that stops the harness. The Tasks panel has a token budget field and shows spent tokens in the status line.
+
+**Rationale.** A run allows 100 turns at up to 32000 completion tokens and a depth-limited task retries on the same uncompressed chat, yet usage was only logged to the console. An unattended loop needs a brake it can read. The budget is in tokens because every provider reports them; cost in credits is not reported uniformly. The limit is checked between turns so a response already paid for still has its commands run. A missing usage block counts as zero with a console warning, since failing the call would discard content already paid for.
+
+## 2026-11-30: Autosave to IndexedDB after each task
+
+**Delta.** The harness calls a required `onTaskEnd` hook after each run's terminal write. The Tasks panel uses it to snapshot every docmem (per-root TOML) into IndexedDB (`js/persist/autosave.js`). Two slots: `current`, rewritten on each save, and `previous`, the last session's snapshot, set aside at page load. The Persist tab gains Restore autosave.
+
+**Rationale.** The store is in memory, so a tab crash lost a whole unattended run. A snapshot per task bounds the loss to the task in flight. The snapshot reuses the TOML serializer, so it needs no second format and no change to the store. Restore is explicit and not automatic because a page load is also how the user gets a clean slate; the second slot keeps a fresh run from overwriting the last session's work before the user has restored it. Full IndexedDB persistence of the live database stays a separate task (pjpd persist-bzb3).

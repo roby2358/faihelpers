@@ -9,7 +9,7 @@ import { Docmem } from './docmem_tools/docmem.js';
 import { DocmemChat } from './docmem_chat.js';
 import { AgentLoop, AbortedError } from './agent_loop.js';
 import { createTaskCommandRouter, KNOWN_COMMANDS } from './command_router.js';
-import { OpenRouterAPI } from './OpenRouterAPI.js';
+import { OpenRouterAPI, ApiError } from './OpenRouterAPI.js';
 import { randomString } from './tools.js';
 
 const RETRY_LIMIT = 3;
@@ -123,6 +123,15 @@ export const TERMINATION = {
     }
 };
 
+// Outcomes whose cause lies outside the task: the task returns to queued
+// with its counters untouched. An entry with a message also stops the
+// harness, since the next task would meet the same cause.
+export const UNCHARGED = {
+    aborted: null,
+    service_error: (outcome) => `API unavailable (${outcome.message}); stopped, tasks left queued`,
+    budget: () => 'token budget reached; stopped'
+};
+
 /**
  * Pure termination step. Mutates and returns `state`; `fold` is null or
  * { value, text } describing the summary node to fold the task under.
@@ -133,7 +142,7 @@ export function applyTermination(state, hasChildTasks, outcome) {
         state.set('status', 'done');
         return { state, fold: { value: 'done', text: outcome.summary } };
     }
-    if (outcome.kind === 'aborted') {
+    if (Object.hasOwn(UNCHARGED, outcome.kind)) {
         state.set('status', 'queued');
         return { state, fold: null };
     }
@@ -151,15 +160,29 @@ export function applyTermination(state, hasChildTasks, outcome) {
     return { state, fold: null };
 }
 
-const REQUIRED_OPTIONS = ['taskRootId', 'credentials', 'onChange', 'onLog'];
+const REQUIRED_OPTIONS = ['taskRootId', 'credentials', 'tokenBudget', 'onChange', 'onLog', 'onTaskEnd'];
+
+/** How a rejected AgentLoop run ended. */
+export function outcomeOfError(error) {
+    if (error instanceof AbortedError || error.name === 'AbortError') {
+        return { kind: 'aborted' };
+    }
+    if (error instanceof ApiError && error.blame === 'service') {
+        return { kind: 'service_error', message: error.message };
+    }
+    return { kind: 'error', message: error.message };
+}
 
 export class TaskHarness {
     /**
      * options (all required):
      *   taskRootId   root id of the task docmem (context_type task_list)
      *   credentials  () => ({ apiKey, model }); model is used when a task has no `model` key
+     *   tokenBudget  () => number or null, read at each start: the prompt plus
+     *                completion tokens the session may spend (null: no limit)
      *   onChange     () => void, after every harness write to the task docmem
      *   onLog        (line) => void
+     *   onTaskEnd    async () => void, after each run's terminal write
      */
     constructor(options) {
         for (const key of REQUIRED_OPTIONS) {
@@ -169,8 +192,12 @@ export class TaskHarness {
         }
         this.taskRootId = options.taskRootId;
         this.credentials = options.credentials;
+        this.tokenBudget = options.tokenBudget;
         this.onChange = options.onChange;
         this.onLog = options.onLog;
+        this.onTaskEnd = options.onTaskEnd;
+        this.budget = null;
+        this.spent = 0;
         this.docmem = new Docmem(this.taskRootId);
         this.state = 'stopped';
         this.abortController = null;
@@ -191,6 +218,8 @@ export class TaskHarness {
     start() {
         if (this.state === 'started') return;
         this.state = 'started';
+        this.budget = this.tokenBudget();
+        this.spent = 0;
         this.abortController = new AbortController();
         this.loopPromise = this.selectionLoop().catch(error => {
             this.log(`harness error: ${error.message}`);
@@ -218,13 +247,37 @@ export class TaskHarness {
         await this.ready();
         await this.resetStaleRunning();
         while (!this.aborted()) {
+            if (this.tokensLeft() !== null && this.tokensLeft() <= 0) {
+                this.log(UNCHARGED.budget());
+                return;
+            }
             const task = await this.selectNext();
             if (!task) {
                 if (!this.aborted()) this.log('no eligible task; stopped');
                 return;
             }
-            await this.runTask(task);
+            const outcome = await this.runTask(task);
+            await this.taskEnded();
+            const halt = UNCHARGED[outcome.kind];
+            if (halt) {
+                this.log(halt(outcome));
+                return;
+            }
         }
+    }
+
+    // A failing hook (autosave) must not stop the queue
+    async taskEnded() {
+        try {
+            await this.onTaskEnd();
+        } catch (error) {
+            this.log(`task-end hook failed: ${error.message}`);
+        }
+    }
+
+    // Tokens the next run may spend: null without a budget
+    tokensLeft() {
+        return this.budget === null ? null : this.budget - this.spent;
     }
 
     // State block access
@@ -364,8 +417,13 @@ export class TaskHarness {
 
     // First run of a task initializes its counters explicitly
     initCounters(state) {
-        if (!state.has('attempts')) state.set('attempts', '0');
-        if (!state.has('failures')) state.set('failures', '0');
+        for (const key of ['attempts', 'failures', 'tokens_in', 'tokens_out']) {
+            if (!state.has(key)) state.set(key, '0');
+        }
+    }
+
+    retryLine(error, delayMs) {
+        this.log(`${error.message}; retrying in ${Math.round(delayMs / 1000)}s`);
     }
 
     modelFor(state) {
@@ -382,13 +440,15 @@ export class TaskHarness {
         this.current = task.id;
         this.log(`running ${task.id} (attempt ${state.get('attempts')}, chat ${chatId})`);
 
-        const api = new OpenRouterAPI(this.credentials().apiKey, this.modelFor(state));
+        const tokens = { in: counter(state, 'tokens_in'), out: counter(state, 'tokens_out') };
+        const api = new OpenRouterAPI(this.credentials().apiKey, this.modelFor(state), (error, delayMs) => this.retryLine(error, delayMs));
         const readSet = await this.readSetFor(task);
         const chat = this.createChat(chatId, readSet, task.contextName || null);
         await chat.ready();
         const loop = new AgentLoop(chat, api, this.routerFor(chat), KNOWN_COMMANDS, {
             summaryLine: `task ${task.id}`,
             maxDepth: MAX_DEPTH,
+            tokenLimit: this.tokensLeft(),
             signal: this.abortController.signal,
             nudge: { message: nudgeFor, limit: NUDGE_LIMIT },
             onUserMessage: () => {},
@@ -397,8 +457,12 @@ export class TaskHarness {
         });
 
         const outcome = await this.runLoop(loop, task, chatId);
-        await this.terminate(task.id, outcome);
+        this.spent += loop.usage.promptTokens + loop.usage.completionTokens;
+        tokens.in += loop.usage.promptTokens;
+        tokens.out += loop.usage.completionTokens;
+        await this.terminate(task.id, outcome, tokens);
         this.current = null;
+        return outcome;
     }
 
     async runLoop(loop, task, chatId) {
@@ -406,16 +470,14 @@ export class TaskHarness {
             const result = await loop.run(this.taskMessage(task.id, chatId));
             return { kind: result.reason, summary: result.summary, workDone: result.workDone };
         } catch (error) {
-            if (error instanceof AbortedError || error.name === 'AbortError') {
-                return { kind: 'aborted' };
-            }
-            return { kind: 'error', message: error.message };
+            return outcomeOfError(error);
         }
     }
 
     // Termination per the spec table
 
-    async terminate(taskId, outcome) {
+    // `tokens` is the task's running total { in, out } including this run
+    async terminate(taskId, outcome, tokens) {
         const node = await this.docmem.find(taskId);
         if (!node) {
             this.log(`task ${taskId} vanished during its run`);
@@ -424,12 +486,14 @@ export class TaskHarness {
         const children = await this.docmem.getSortedChildren(taskId);
         const hasChildTasks = children.some(isTaskNode);
         const { state, fold } = applyTermination(this.readState(node), hasChildTasks, outcome);
+        state.set('tokens_in', String(tokens.in));
+        state.set('tokens_out', String(tokens.out));
         await this.writeState(taskId, state);
         if (fold) {
             await this.fold(taskId, fold.value, fold.text);
         }
         const detail = outcome.kind === 'error' ? `: ${outcome.message}` : '';
-        this.log(`${outcome.kind} ${taskId}; ${state.get('status')} (failures ${state.get('failures')})${detail}`);
+        this.log(`${outcome.kind} ${taskId}; ${state.get('status')} (failures ${state.get('failures')}, tokens ${tokens.in} in ${tokens.out} out)${detail}`);
     }
 
     async fold(taskId, value, text) {

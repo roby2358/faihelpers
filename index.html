@@ -100,6 +100,7 @@
                     <button id="tasks-start-btn" class="btn btn-primary">Start</button>
                     <button id="tasks-stop-btn" class="btn">Stop</button>
                     <button id="tasks-refresh-btn" class="btn">Refresh</button>
+                    <input type="number" id="tasks-budget" class="input tasks-budget" min="1" placeholder="token budget" title="Prompt plus completion tokens one Start may spend; blank for no limit" />
                     <span id="tasks-status" class="tasks-status">stopped</span>
                 </div>
                 <div class="toolbar tasks-add">
@@ -120,6 +121,7 @@
                         <button id="persist-save-btn" class="btn">Save .toml</button>
                         <button id="persist-load-btn" class="btn">Load .toml</button>
                         <button id="persist-dump-all-btn" class="btn">Dump all</button>
+                        <button id="persist-restore-btn" class="btn" title="Load the docmems autosaved by the last session's task runs">Restore autosave</button>
                         <input type="file" id="persist-file-input" accept=".toml" style="display: none;" />
                         <button id="persist-upload-text-btn" class="btn">Upload Text File</button>
                         <input type="file" id="persist-text-file-input" accept=".txt,text/plain" style="display: none;" />
@@ -148,6 +150,7 @@
     <script type="module" src="./js/persist/toml.js"></script>
     <script type="module" src="./js/persist/line.js"></script>
     <script type="module" src="./js/persist/paragraph.js"></script>
+    <script type="module" src="./js/persist/autosave.js"></script>
     <script type="module" src="./js/agent_loop.js"></script>
     <script type="module" src="./js/chat.js"></script>
     <script type="module" src="./js/tasks_panel.js"></script>

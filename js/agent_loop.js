@@ -33,7 +33,7 @@ const MAX_TOKENS = 32000;
 const REASONING = true;
 
 const AGENT_LOOP_OPTION_KEYS = [
-    'summaryLine', 'maxDepth', 'signal', 'nudge',
+    'summaryLine', 'maxDepth', 'tokenLimit', 'signal', 'nudge',
     'onUserMessage', 'onAssistantMessage', 'onModelRequest'
 ];
 
@@ -48,17 +48,22 @@ export class AbortedError extends Error {
  * Options (every key is required; null where noted):
  *   summaryLine      short label written to the chat root text
  *   maxDepth         turn limit
+ *   tokenLimit       number or null: once the run's prompt plus completion
+ *                    tokens reach it, the run ends as budget before the
+ *                    next model call
  *   signal           AbortSignal or null; checked before each model call and each command
  *   nudge            { message, limit } or null: reply to a tool-less response with
  *                    `message(response)` up to `limit` times before ending the
  *                    run as no_commands. null: a tool-less response ends the run.
  *   onUserMessage, onAssistantMessage, onModelRequest  display callbacks
  *
- * run() resolves to { reason, summary, finalResponse, chatDocmemRootId, workDone }
- * where reason is finish | suspend | no_commands | depth_limit. Abort rejects
- * with AbortedError; API and execution errors reject with the underlying error.
- * workDone is true when at least one command other than suspend/finish
- * executed successfully during the run.
+ * run() resolves to { reason, summary, finalResponse, chatDocmemRootId, workDone, usage }
+ * where reason is finish | suspend | no_commands | depth_limit | budget. Abort
+ * rejects with AbortedError; API and execution errors reject with the
+ * underlying error. workDone is true when at least one command other than
+ * suspend/finish executed successfully during the run. usage is
+ * { promptTokens, completionTokens } summed over the run's model calls; the
+ * same object is readable as loop.usage when run() rejects.
  */
 export class AgentLoop {
     constructor(chatSession, api, commandRouter, knownCommands, options) {
@@ -73,12 +78,14 @@ export class AgentLoop {
         this.knownCommands = knownCommands;
         this.summaryLine = options.summaryLine;
         this.maxDepth = options.maxDepth;
+        this.tokenLimit = options.tokenLimit;
         this.signal = options.signal;
         this.nudge = options.nudge;
         this.onUserMessage = options.onUserMessage;
         this.onAssistantMessage = options.onAssistantMessage;
         this.onModelRequest = options.onModelRequest;
         this.workDone = false;
+        this.usage = { promptTokens: 0, completionTokens: 0 };
     }
 
     // Run
@@ -96,6 +103,9 @@ export class AgentLoop {
 
         for (let depth = 0; depth < this.maxDepth; depth++) {
             this.checkAborted();
+            if (this.overTokenLimit()) {
+                return this.finalize(docmemId, 'budget', null, finalResponse);
+            }
             finalResponse = await this.invokeModelAndRecord();
 
             const calls = this.extractPytoolCalls(finalResponse);
@@ -119,7 +129,12 @@ export class AgentLoop {
     }
 
     finalize(docmemId, reason, summary, finalResponse) {
-        return { reason, summary, finalResponse, chatDocmemRootId: docmemId, workDone: this.workDone };
+        return { reason, summary, finalResponse, chatDocmemRootId: docmemId, workDone: this.workDone, usage: this.usage };
+    }
+
+    overTokenLimit() {
+        if (this.tokenLimit === null) return false;
+        return this.usage.promptTokens + this.usage.completionTokens >= this.tokenLimit;
     }
 
     checkAborted() {
@@ -144,9 +159,11 @@ export class AgentLoop {
         const messages = await this.chatSession.buildMessageList();
         const contextLength = messages.reduce((sum, m) => sum + (m.content?.length || 0), 0);
         this.onModelRequest({ reasoning: REASONING, contextLength, maxTokens: MAX_TOKENS });
-        const response = await this.api.chat(messages, TEMPERATURE, MAX_TOKENS, REASONING, this.signal);
-        await this.recordAssistantMessage(response);
-        return response;
+        const { content, usage } = await this.api.chat(messages, TEMPERATURE, MAX_TOKENS, REASONING, this.signal);
+        this.usage.promptTokens += usage.promptTokens;
+        this.usage.completionTokens += usage.completionTokens;
+        await this.recordAssistantMessage(content);
+        return content;
     }
 
     // Pytool Extraction

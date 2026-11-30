@@ -701,6 +701,7 @@ h1 {
 .tasks-add { align-items: flex-start; }
 .tasks-new-text { flex: 1 1 auto; font-family: inherit; }
 .tasks-lens { max-width: 10rem; }
+.tasks-controls .tasks-budget { max-width: 9rem; }
 
 .tasks-tree {
     flex: 1 1 auto;

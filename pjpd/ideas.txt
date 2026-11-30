@@ -1,6 +1,57 @@
+Score:   80
+ID: standing-72ye
+Created: 2026-11-30T00:41:33Z
+Updated: 2026-11-30T01:34:18Z
+
+Standing passes: keep the task harness working when the queue empties. Today an empty queue stops the harness (js/task_harness.js selectionLoop logs "no eligible task; stopped"). Standing passes were the stated reason the idle state was dropped on 2026-09-14, but none exist. The token budget added on 2026-11-30 now provides a brake, which makes an endless loop safe to build.
+
+Proposed design: a standing pass is a template node under the task root with context_type "standing", the lens in context_name, and the instruction as its text. The harness never runs a template directly and selection skips it. When no task is eligible and at least one template exists, the harness appends one queued task per template (same lens, same instruction) as the last children of the task root and carries on selecting. The user steers by adding, editing or deleting templates during a run; the Tasks panel needs a control to add one and should show templates distinctly from tasks.
+
+Open decisions before this becomes a task:
+1. Round shape: enqueue every template each time the queue empties (recommended), or one template at a time in rotation.
+2. What ends it: the session token budget alone (recommended), or also a max_rounds key per template, or a convergence check that stops when a full round changes nothing.
+3. Where templates live: in the task docmem as "standing" nodes (recommended, visible to workers and the user alike), or in a separate docmem named by the task root.
+
+Also to settle: whether workers see the templates in their context and may edit them, and how a round is marked in the tree so folded passes from different rounds can be told apart. Update docs/TASK_DELEGATION_SPEC.md (Task Selection, Start and Stop) and append a docs/ARCHITECTURE_LOG.md entry when built.
+----
+Score:   70
+ID: requeue-fold-ucm6
+Created: 2026-11-30T00:41:26Z
+Updated: 2026-11-30T00:41:26Z
+
+Failed tasks cannot be requeued from the Tasks panel. The requeue button (js/tasks_panel.js setStatus) writes status=queued on the task node, but a failed task sits beneath a summary node with context_value failed, and the harness walk never descends into summaries, so the task is never selected. Recovery today means moving the node out from under the summary by hand on the Docmem tab. Requeue on a folded task should unfold it (lift the task back to the summary's position and delete the summary) or the panel should offer a separate retry control on failed summary rows.
+----
+Score:   55
+ID: blk-clobber-urkk
+Created: 2026-11-30T00:41:33Z
+Updated: 2026-11-30T00:41:33Z
+
+A worker can stop the harness loop by overwriting its own task text. If a worker calls docmem_update_content on its task node without the {key=value} state block and the run then ends any way other than finish, applyTermination calls counter(state, "failures"), which throws "state block missing failures"; terminate rejects, the selection loop exits with "harness error", and the harness stops. The harness should keep its ledger where a worker text edit cannot remove it (see moving status and ledger out of the text) or restore the keys it wrote at run start when they are missing at termination.
+----
 Score:   40
 ID: wait-state-ciqg
 Created: 2026-09-14T05:06:19Z
 Updated: 2026-09-14T05:06:19Z
 
 Harness "waiting" state. Today the harness has two states, started and stopped, and goes to stopped when selection finds no eligible task; a task added afterwards needs Start. If other task queues or agents ever feed this harness's task docmem, a third state "waiting" (started, nothing eligible, loop blocked on a promise that the next append resolves) would let it pick up fed tasks without a Start click. Deliberately deferred on 2026-09-14: the click is cheap while the user is the only feeder, and standing passes would keep the queue from emptying anyway. Revisit when a feeder exists.
+----
+Score:   85
+ID: api-burn-diqg
+Created: 2026-11-30T00:41:26Z
+Updated: 2026-11-30T00:46:38Z
+
+(Done) An API outage burns the whole task queue. In js/task_harness.js any API error (rate limit, expired key, no credit, network drop) is an `error` outcome: it adds 1 to the task's `failures` and requeues it with no delay, so three errors in a row fold the task as failed and the next task gets the same treatment. Every queued task can be folded as failed within seconds for a cause that has nothing to do with the task. Infrastructure failures should be retried with backoff and then pause the harness, without charging the task.
+----
+Score:   80
+ID: spend-brake-bubx
+Created: 2026-11-30T00:41:26Z
+Updated: 2026-11-30T00:46:38Z
+
+(Done) The task harness has no spend brake. A run allows 100 turns at up to 32000 completion tokens each, a depth-limited task retries on the same uncompressed chat, and the OpenRouter `usage` object is only logged to the console, so the harness cannot tell what a task cost. Record token usage per task and stop the harness when a configured budget is reached.
+----
+Score:   75
+ID: reload-loss-8bng
+Created: 2026-11-30T00:41:26Z
+Updated: 2026-11-30T00:46:38Z
+
+(Done) Nothing in a task-harness run survives a reload. The DuckDB store is in memory, so a tab crash or accidental reload loses hours of unattended work unless the user saved a TOML dump by hand. Snapshot every docmem automatically as tasks end and offer to restore the snapshot on page load.

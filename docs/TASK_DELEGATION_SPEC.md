@@ -55,6 +55,8 @@ Conventional keys:
 | `model`       | worker, user    | OpenRouter model id override for this task                        |
 | `chat`        | harness         | chat docmem root id for this task; reused on every run            |
 | `read`        | worker, user    | read-set: space-separated node ids to expand                      |
+| `tokens_in`   | harness         | prompt tokens spent on this task, summed over all its runs        |
+| `tokens_out`  | harness         | completion tokens spent on this task, summed over all its runs    |
 | `updated`     | harness         | ISO8601 time of the harness's last write to this block            |
 
 Workers MAY add keys of their own (for example a `notes` counter or a `phase` token); the harness carries them along.
@@ -83,9 +85,10 @@ For the selected task the harness MUST:
 1. Set `status=running`, increment `attempts`, set `updated`, and write the state block.
 2. Resolve the chat docmem: reuse the root id in `chat` if present and it still exists; otherwise create a fresh chat docmem (id prefixed `chat_`) and record it in `chat`. Chat docmems are retained after the task folds; a retention policy is out of scope for this spec.
 3. Resolve the API client: use `model` from the state block when present, otherwise the harness's default model.
-4. Build the worker's context (see Worker Context) and run an AgentLoop seeded with the task message.
-5. Write the state block according to Termination.
-6. Return to Task Selection.
+4. Build the worker's context (see Worker Context) and run an AgentLoop seeded with the task message, with its token limit set to what remains of the session budget (see Token Budget).
+5. Write the state block according to Termination, adding the run's token usage to `tokens_in` and `tokens_out`.
+6. Call the task-end hook (see Autosave).
+7. Return to Task Selection, unless the run ended in a way that stops the harness (see Termination).
 
 ### Worker context
 
@@ -134,9 +137,13 @@ Every run ends in exactly one of these ways. The harness writes the state block 
 | bare `suspend()` (only command in the run) | `failures+1`                    | as above                             | none            |
 | three consecutive tool-less responses      | `failures+1`                    | as above                             | none            |
 | Stop (AbortController)                     | none                            | `queued`                             | none            |
-| API error, execution error, depth limit    | `failures+1`                    | `queued`                             | none            |
+| service failure (see below)                | none                            | `queued`; the harness stops          | none            |
+| token budget reached                       | none                            | `queued`; the harness stops          | none            |
+| request error, execution error, depth limit | `failures+1`                   | `queued`                             | none            |
 | `failures` reaches the retry limit         |                                 | `failed`                             | `failed`, reason |
 
+- A service failure is an API failure that nothing about the task caused: a network failure, a rate limit (429), a request timeout status (408), a provider error (5xx, or an error carried in a 200 response), a rejected key (401), or exhausted credit (402). The API client retries the retryable ones (all but 401 and 402) after 5, 20, 60, and 180 seconds, logging each wait. A service failure that survives the retries MUST NOT count against the task: the task returns to `queued` with `failures` unchanged and the harness stops, reporting the error, because every later task would meet the same failure. Start resumes from the same task.
+- A request error is an API failure that belongs to this request: any other 4xx status (a context too long, a moderation refusal), a client-side timeout, or a response with no content. It counts against the task like an execution error.
 - The retry limit defaults to 3 and MAY be overridden per task with the `retry_limit` key. `failures` counts consecutive unproductive runs; a run that does work resets it, so a task that alternates progress and errors is not folded as failed.
 - The `failed` summary's reason is the error text when the last run ended in an error or depth limit, and "no progress" when it ended as a plain yield.
 - Folding inserts a summary node above the task node with `context_type=summary`, `context_name=task`, and `context_value` as shown. Failed tasks are folded so the tree still compresses and later tasks see what went wrong.
@@ -155,7 +162,23 @@ A response with no pytool block does not end the run by itself. The harness MUST
 - Start MUST re-read the task docmem before selecting, so edits made while stopped (by the user or by the chat agent) take effect.
 - Start MUST reset every task with `status=running` to `queued` before selecting. A `running` status at that point can only be stale: left by a TOML snapshot taken mid-run, a reload, or a crash. Without this reset such a task would never be eligible again.
 - When no task is eligible the harness stops; Start after adding tasks resumes selection.
+- The harness also stops on a service failure and when the token budget is reached (see Termination and Token Budget). In both cases the interrupted task stays `queued`.
 - The Add task control on the Tasks panel MUST stay enabled while the harness is started. Add task always appends as the last child of the task root, regardless of the panel selection, in every harness state. Every other hand edit (edit text, set status, move, delete) MUST be refused while started.
+
+## Token Budget
+
+- The harness MUST count the prompt and completion tokens reported by the API for every model call of every run. A response that reports no usage counts as zero.
+- Each task's running totals are kept in its `tokens_in` and `tokens_out` keys. The session total (tokens spent since the last Start) is shown on the Tasks panel.
+- The Tasks panel has a token budget field: a positive whole number of tokens (prompt plus completion) that one Start may spend, or blank for no limit. The harness reads it at Start; Start is refused when the field holds anything else.
+- A run MUST end before its next model call once the session total reaches the budget. Commands in the response that crossed the budget still execute, and a `finish` or `suspend` among them ends the run in the ordinary way. Otherwise the run ends as "token budget reached" per the Termination table and the harness stops.
+- The harness MUST NOT start a task when the budget is already spent.
+
+## Autosave
+
+- After each run's terminal write the harness calls a task-end hook. The Tasks panel uses it to snapshot every docmem (one TOML document per root, as the Persist tab saves them) into IndexedDB. A failing hook is logged and does not stop the harness.
+- Two snapshots are kept. `current` is overwritten by each save in the page session. At page load the last `current` is set aside as `previous`, so a new run cannot overwrite the last session's work before it is restored.
+- When a `previous` snapshot exists at page load the message bar says so. Restore autosave on the Persist tab loads every docmem in it, replacing docmems with the same root id, after a confirmation.
+- A restored task docmem may hold a task with `status=running`; Start resets it (see Start and Stop).
 
 ## Relationship to the Chat Agent
 

@@ -48,7 +48,9 @@ Two PEG-based parsers (bash-style and Python-style tool calls):
 - **TOML** (`js/persist/toml.js`) — Full docmem state export/import (nodes default `readonly = 0`)
 - **Line/Paragraph import** (`js/persist/line.js`, `paragraph.js`) — Text file import as readonly sibling nodes
 
-Database is in-memory only — data lost on reload unless saved to TOML.
+- **Autosave** (`js/persist/autosave.js`) — After each task-harness run, every docmem is snapshotted to IndexedDB; Restore autosave on the Persist tab loads the last session's snapshot
+
+Database is in-memory only — data lost on reload unless saved to TOML or restored from the autosave.
 
 ### UI
 
@@ -78,4 +80,4 @@ Critical differences from SQLite:
 3. **Optimistic locking** — `OptimisticLockError` if node was concurrently modified
 4. **Hash formula** — Must include: `parent_id|context_type|context_name|context_value|text|order` (NOT readonly)
 5. **Order precision** — Repeated insertions eventually exhaust floating-point precision
-6. **No persistence** — In-memory only; save to TOML before closing browser
+6. **No persistence** — In-memory only; save to TOML before closing browser. Only task-harness runs autosave (IndexedDB, restored from the Persist tab)

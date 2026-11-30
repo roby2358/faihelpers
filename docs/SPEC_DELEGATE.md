@@ -23,6 +23,7 @@ AgentLoop is the reusable LLM query/response loop. It is run by the chat UI for 
 |----------------------|-------------------------------------------------------------------------------------------|
 | `summaryLine`        | short label written to the chat root's text                                               |
 | `maxDepth`           | turn limit                                                                                |
+| `tokenLimit`         | number or null: prompt plus completion tokens the run may spend before it ends as `budget`  |
 | `signal`             | AbortSignal or null, checked before each model call and before each command; passed to the API |
 | `nudge`              | `{ message, limit }` or null: reply to a tool-less response with `message(response)`, up to `limit` times |
 | `onUserMessage`, `onAssistantMessage`, `onModelRequest` | display callbacks                                      |
@@ -44,21 +45,23 @@ The loop MUST NOT create summary nodes. Compressing chat history is an explicit 
 ### Turn Cycle
 
 1. If the signal is aborted, reject with `AbortedError`.
-2. Build the message list from the chat docmem.
-3. Call the LLM API with the message list and the signal.
-4. Record the response as an assistant-role node.
-5. Extract command blocks. If there are none: without `nudge`, or once `limit` consecutive tool-less responses have been seen, terminate with `no_commands`; otherwise record `nudge.message(response)` as a user-role node and return to step 1.
-6. Execute each command in order, checking the signal before each. A `suspend` or `finish` result is noted and execution continues with the remaining commands in the block.
-7. Record the collected results as a single user-role node.
-8. If `suspend` or `finish` was noted, terminate with that reason. Otherwise return to step 1.
+2. If `tokenLimit` is set and the run's token usage has reached it, terminate with `budget`.
+3. Build the message list from the chat docmem.
+4. Call the LLM API with the message list and the signal, and add the reported prompt and completion tokens to the run's usage.
+5. Record the response as an assistant-role node.
+6. Extract command blocks. If there are none: without `nudge`, or once `limit` consecutive tool-less responses have been seen, terminate with `no_commands`; otherwise record `nudge.message(response)` as a user-role node and return to step 1.
+7. Execute each command in order, checking the signal before each. A `suspend` or `finish` result is noted and execution continues with the remaining commands in the block.
+8. Record the collected results as a single user-role node.
+9. If `suspend` or `finish` was noted, terminate with that reason. Otherwise return to step 1.
 
 The turn limit terminates the loop with `depth_limit`.
 
 ### Termination Result
 
-`run()` resolves to `{ reason, summary, finalResponse, chatDocmemRootId, workDone }`:
+`run()` resolves to `{ reason, summary, finalResponse, chatDocmemRootId, workDone, usage }`:
 
-- `reason`: `finish`, `suspend`, `no_commands`, or `depth_limit`.
+- `reason`: `finish`, `suspend`, `no_commands`, `depth_limit`, or `budget`.
+- `usage`: `{ promptTokens, completionTokens }` summed over the run's model calls. The same object is readable as `loop.usage` when `run()` rejects.
 - `summary`: the `finish` summary, else null.
 - `finalResponse`: the last assistant response text.
 - `workDone`: true when at least one command other than `suspend`/`finish` succeeded during the run.

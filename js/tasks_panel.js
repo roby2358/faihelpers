@@ -5,6 +5,7 @@
 import { Docmem } from './docmem_tools/docmem.js';
 import { showMessage } from './index.js';
 import { getChatCredentials } from './chat.js';
+import { saveSnapshot } from './persist/autosave.js';
 import {
     TaskHarness, createTaskDocmem, parseStateBlock, formatStateBlock,
     instructionText, isTaskNode, isSummaryNode
@@ -59,8 +60,10 @@ async function bindHarness() {
     harness = new TaskHarness({
         taskRootId: selectedRootId,
         credentials: getChatCredentials,
+        tokenBudget: readTokenBudget,
         onChange: () => { renderTree(); renderStatus(); },
-        onLog: log
+        onLog: log,
+        onTaskEnd: saveSnapshot
     });
     await harness.ready();
 }
@@ -73,7 +76,9 @@ function renderStatus() {
         status.textContent = 'no task docmem';
         return;
     }
-    status.textContent = harness.state + (harness.current ? ` (${harness.current})` : '');
+    const running = harness.current ? ` (${harness.current})` : '';
+    const limit = harness.budget === null ? '' : ` / ${harness.budget.toLocaleString()}`;
+    status.textContent = `${harness.state}${running} | ${harness.spent.toLocaleString()}${limit} tokens`;
     el('tasks-start-btn').disabled = harness.state === 'started';
     el('tasks-stop-btn').disabled = harness.state === 'stopped';
 }
@@ -239,6 +244,17 @@ async function deleteTask(node) {
 
 // Harness controls
 
+// Blank means no budget; anything else must be a positive whole number
+function readTokenBudget() {
+    const raw = el('tasks-budget').value.trim();
+    if (!raw) return null;
+    const budget = Number(raw);
+    if (!Number.isInteger(budget) || budget <= 0) {
+        throw new Error('Token budget must be a positive whole number');
+    }
+    return budget;
+}
+
 async function startHarness() {
     if (!harness) {
         showMessage('Create or select a task docmem first', 'error');
@@ -247,6 +263,12 @@ async function startHarness() {
     const { apiKey, model } = getChatCredentials();
     if (!apiKey || !model) {
         showMessage('Enter an API key and pick a model on the Chat tab first', 'error');
+        return;
+    }
+    try {
+        readTokenBudget();
+    } catch (error) {
+        showMessage(error.message, 'error');
         return;
     }
     harness.start();

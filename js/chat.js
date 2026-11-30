@@ -38,6 +38,10 @@ function reportModelRequest(stats) {
     updateStatusLine();
 }
 
+function reportRetry(error, delayMs) {
+    showMessage(`${error.message}; retrying in ${Math.round(delayMs / 1000)}s`, 'info');
+}
+
 function setUIEnabled(enabled) {
     const chatInput = document.getElementById('chat-input');
     const sendBtn = document.getElementById('chat-send-btn');
@@ -112,7 +116,7 @@ async function startChatSession() {
 
     try {
         storeApiKeyAndModel(apiKey, model);
-        api = new OpenRouterAPI(apiKey, model);
+        api = new OpenRouterAPI(apiKey, model, reportRetry);
 
         chatSession = new DocmemChat(CHAT_DOCMEM_ID, { readSet: null, lensId: null });
         await chatSession.ready();
@@ -138,6 +142,7 @@ async function runAgentLoop(message) {
     const loop = new AgentLoop(chatSession, api, router, KNOWN_COMMANDS, {
         summaryLine: truncate(message, 80),
         maxDepth: MAX_DEPTH,
+        tokenLimit: null,
         signal: null,
         nudge: null,
         onUserMessage: (msg) => appendToChatDisplay(`\nuser> ${msg}`),
@@ -229,7 +234,7 @@ function initChat() {
         const newModel = modelSelect.value;
         if (!apiKey || !newModel) return;
 
-        api = new OpenRouterAPI(apiKey, newModel);
+        api = new OpenRouterAPI(apiKey, newModel, reportRetry);
         sessionStorage.setItem('chat_model', newModel);
         showMessage(`Model changed to ${modelSelect.options[modelSelect.selectedIndex].text}`, 'info');
     });

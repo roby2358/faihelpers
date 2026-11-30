@@ -6,8 +6,76 @@
 // (including hidden reasoning tokens) must complete within this window
 const DEFAULT_TIMEOUT_MS = 300000;
 
+// Waits before each retry of a retryable failure; the call gives up after the last
+export const RETRY_DELAYS_MS = [5000, 20000, 60000, 180000];
+
+/**
+ * A failed API call. `blame` says whose failure it is: 'service' (network,
+ * provider, account: nothing about this request caused it) or 'request'
+ * (this request was refused or could not complete). `retryable` marks the
+ * service failures worth repeating unchanged.
+ */
+export class ApiError extends Error {
+    constructor(message, blame, retryable) {
+        super(message);
+        this.name = 'ApiError';
+        this.blame = blame;
+        this.retryable = retryable;
+    }
+}
+
+const SERVICE_RETRYABLE = { blame: 'service', retryable: true };
+const SERVICE_FATAL = { blame: 'service', retryable: false };
+const REQUEST = { blame: 'request', retryable: false };
+
+// 401 bad key and 402 out of credit need the user; 403 is a moderation
+// refusal of this input, so it belongs to the request
+const STATUS_CLASS = { 401: SERVICE_FATAL, 402: SERVICE_FATAL, 408: SERVICE_RETRYABLE, 429: SERVICE_RETRYABLE };
+
+export function classifyStatus(status) {
+    if (STATUS_CLASS[status]) return STATUS_CLASS[status];
+    return status >= 500 ? SERVICE_RETRYABLE : REQUEST;
+}
+
+function apiError(message, { blame, retryable }) {
+    return new ApiError(`API Error: ${message}`, blame, retryable);
+}
+
+/** Resolves after ms; rejects with an AbortError if the signal fires first. */
+export function abortableWait(ms, signal) {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, ms);
+        if (!signal) return;
+        signal.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new DOMException('Request aborted', 'AbortError'));
+        }, { once: true });
+    });
+}
+
+/**
+ * Run `attempt`, repeating it after each delay while it fails with a
+ * retryable ApiError. `wait(delayMs, error)` performs the pause.
+ */
+export async function withRetries(attempt, delays, wait) {
+    for (const delay of delays) {
+        try {
+            return await attempt();
+        } catch (error) {
+            if (!(error instanceof ApiError) || !error.retryable) throw error;
+            await wait(delay, error);
+        }
+    }
+    return await attempt();
+}
+
 export class OpenRouterAPI {
-    constructor(apiKey, model, timeoutMs = DEFAULT_TIMEOUT_MS) {
+    /** onRetry(error, delayMs) is called before each retry wait. */
+    constructor(apiKey, model, onRetry, timeoutMs = DEFAULT_TIMEOUT_MS) {
+        if (typeof onRetry !== 'function') {
+            throw new Error('OpenRouterAPI: onRetry is required');
+        }
+        this.onRetry = onRetry;
         if (!apiKey || apiKey.trim() === '') {
             throw new Error('OpenRouterAPI: API key is required');
         }
@@ -127,7 +195,7 @@ export class OpenRouterAPI {
         }
         
         this.logErrorResponse(response, errorData);
-        throw new Error(`API Error: ${errorMessage}`);
+        throw apiError(errorMessage, classifyStatus(response.status));
     }
 
     /**
@@ -141,7 +209,7 @@ export class OpenRouterAPI {
         const choice = data.choices[0];
         if (choice.error) {
             const message = choice.error.message || JSON.stringify(choice.error);
-            throw new Error(`API Error: Provider error in response: ${message}`);
+            throw apiError(`Provider error in response: ${message}`, SERVICE_RETRYABLE);
         }
         if (!choice.message || !choice.message.content) {
             const detail = `finish_reason=${choice.finish_reason ?? 'none'}, `
@@ -169,12 +237,16 @@ export class OpenRouterAPI {
     }
 
     /**
-     * Convert abort/timeout DOMExceptions into agent-readable API errors;
-     * pass all other errors through unchanged
+     * Convert fetch failures into API errors: a timeout is charged to the
+     * request (a generation too long for the window), a network failure to
+     * the service. Aborts and all other errors pass through.
      */
-    translateAbortError(error) {
+    translateTransportError(error) {
         if (error.name === 'TimeoutError') {
-            return new Error(`API Error: Request timed out after ${Math.round(this.timeoutMs / 1000)}s`);
+            return apiError(`Request timed out after ${Math.round(this.timeoutMs / 1000)}s`, REQUEST);
+        }
+        if (error instanceof TypeError) {
+            return apiError(`Network failure: ${error.message}`, SERVICE_RETRYABLE);
         }
         if (error.name === 'AbortError') {
             const aborted = new Error('API Error: Request aborted');
@@ -215,7 +287,7 @@ export class OpenRouterAPI {
             // The timeout signal also covers the body read
             data = await response.json();
         } catch (error) {
-            throw this.translateAbortError(error);
+            throw this.translateTransportError(error);
         }
 
         this.logRawResponse(data);
@@ -223,14 +295,22 @@ export class OpenRouterAPI {
     }
 
     /**
-     * Call the chat completion API
+     * Token counts from the response. A provider that reports none counts as
+     * zero, with a warning, so the paid-for content is still used.
      */
-    async chat(messages, temperature, maxTokens, reasoning, signal) {
-        if (!this.apiKey || this.apiKey.trim() === '') {
-            throw new Error('API key is missing or empty');
+    extractUsage(data) {
+        if (!data.usage) {
+            console.warn('Response carries no usage; counting zero tokens');
+            return { promptTokens: 0, completionTokens: 0 };
         }
+        return { promptTokens: data.usage.prompt_tokens, completionTokens: data.usage.completion_tokens };
+    }
 
-        const headers = this.buildHeaders();
+    /**
+     * One validated completion, retried once on another provider when the
+     * first returns an empty stop
+     */
+    async complete(headers, messages, temperature, maxTokens, reasoning, signal) {
         let data = await this.requestOnce(headers, messages, temperature, maxTokens, reasoning, [], signal);
 
         if (this.isEmptyStop(data) && data.provider) {
@@ -239,11 +319,27 @@ export class OpenRouterAPI {
         }
 
         this.validateResponse(data);
-        
-        const responseContent = this.extractResponseContent(data);
-        
-        this.logSuccessResponse(data, responseContent);
-        
-        return responseContent;
+        const content = this.extractResponseContent(data);
+        this.logSuccessResponse(data, content);
+        return { content, usage: this.extractUsage(data) };
+    }
+
+    /**
+     * Call the chat completion API. Resolves to { content, usage } where
+     * usage is { promptTokens, completionTokens }. Retryable service
+     * failures are repeated on RETRY_DELAYS_MS; what still fails rejects
+     * with an ApiError.
+     */
+    async chat(messages, temperature, maxTokens, reasoning, signal) {
+        const headers = this.buildHeaders();
+        const wait = async (delayMs, error) => {
+            this.onRetry(error, delayMs);
+            await abortableWait(delayMs, signal);
+        };
+        return await withRetries(
+            () => this.complete(headers, messages, temperature, maxTokens, reasoning, signal),
+            RETRY_DELAYS_MS,
+            wait
+        );
     }
 }

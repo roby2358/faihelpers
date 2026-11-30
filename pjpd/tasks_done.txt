@@ -112,6 +112,14 @@ Add Stop and Run controls for the task harness. Stop pauses the executing agent:
 ----
 Priority:   60
 Status: Done
+ID: stop-budget-uyg6
+Created: 2026-09-07T00:33:57Z
+Updated: 2026-11-30T01:40:45Z
+
+Add a Stop button wired to an AbortController that cancels the running AgentLoop and any delegated children, retry with backoff for 5xx and network errors in OpenRouterAPI, and a per-run token budget that terminates the loop with a budget_exhausted reason. Required before an unattended task queue can run safely.
+----
+Priority:   60
+Status: Done
 ID: task-queue-9uvz
 Created: 2026-09-07T00:33:54Z
 Updated: 2026-09-12T05:37:19Z

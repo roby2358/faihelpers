@@ -74,4 +74,19 @@ The `docmem_focus(root_node_id, node_id)` agent command narrows a docmem's autom
 - Every LLM API request MUST enforce a timeout so that a hung connection cannot stall an agent loop indefinitely.
 - The default timeout MUST be 300 seconds. The timeout MAY be configurable per API client instance.
 - The timeout MUST cover the entire request, including reading the response body (responses are non-streaming, so the full generation must complete within the window).
+
+## API Errors and Retry
+
+- `OpenRouterAPI.chat()` resolves to `{ content, usage }`, where `usage` is `{ promptTokens, completionTokens }` as the API reported them (zero when it reported none).
+- A failed call rejects with an `ApiError` carrying `blame` and `retryable`:
+
+| failure                                                         | blame     | retryable |
+|-----------------------------------------------------------------|-----------|-----------|
+| network failure; HTTP 408, 429, 5xx; provider error in a 200 response | `service` | yes       |
+| HTTP 401, 402                                                   | `service` | no        |
+| any other 4xx; client-side timeout                              | `request` | no        |
+
+- The client MUST repeat a retryable failure after 5, 20, 60, and 180 seconds, calling its `onRetry(error, delayMs)` callback before each wait, and reject with the last error when the final attempt fails. An abort during a wait rejects at once.
+- A response with no content, or truncated before any content, rejects with a plain error; it is not retried.
+- The Chat tab shows each retry in the message bar. The task harness logs it and treats the two blames differently (TASK_DELEGATION_SPEC, Termination).
 - A timed-out or aborted request MUST fail with a descriptive error (e.g., "Request timed out after 300s") that surfaces through the normal error path, the same as any other API failure.

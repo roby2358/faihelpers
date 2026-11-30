@@ -64,13 +64,15 @@
     <script type="module">
         import {
             parseStateBlock, formatStateBlock, writeStateBlock, instructionText,
-            retryLimit, applyTermination, readList, isChatRoot
+            retryLimit, applyTermination, readList, isChatRoot, outcomeOfError, UNCHARGED
         } from './task_harness.js';
-        import { extractPytoolCalls } from './agent_loop.js';
+        import { extractPytoolCalls, AgentLoop, AbortedError } from './agent_loop.js';
+        import { ApiError, classifyStatus, withRetries } from './OpenRouterAPI.js';
         import { createExistsMessage } from './docmem_tools/docmem_commands.js';
 
-        // Each test returns a value; `expected` is compared by JSON. Tests with
-        // `throws` pass when the call throws an error whose message contains it.
+        // Each test returns a value (or a promise of one); `expected` is compared
+        // by JSON. Tests with `throws` pass when the call throws an error whose
+        // message contains it.
 
         const stateJson = (state) => Object.fromEntries(state);
         const run = (hasChildTasks, outcome, entries) => {
@@ -81,6 +83,40 @@
         const atTwo = [['status', 'running'], ['attempts', '3'], ['failures', '2']];
 
         const calls = (text) => extractPytoolCalls(text).map(c => c._error ? 'parse_error' : c.name);
+
+        const retryable = () => new ApiError('API Error: 503', 'service', true);
+        // Runs withRetries over a scripted list of failures (errors) and a final value
+        const retryRun = async (script, delays) => {
+            const waits = [];
+            let attempts = 0;
+            const attempt = async () => {
+                const step = script[attempts++];
+                if (step instanceof Error) throw step;
+                return step;
+            };
+            const value = await withRetries(attempt, delays, async (ms) => { waits.push(ms); });
+            return { value, attempts, waits };
+        };
+
+        // An AgentLoop over in-memory stand-ins: every model call answers with
+        // one hello_world() block and reports the given usage
+        const budgetLoop = (tokenLimit, usage) => {
+            const chat = {
+                docmemId: 'chat_t',
+                docmem: { updateContent: async () => {} },
+                appendUserMessage: async () => {},
+                appendAssistantMessage: async () => {},
+                buildMessageList: async () => []
+            };
+            let modelCalls = 0;
+            const api = { chat: async () => { modelCalls++; return { content: '```pytool\nhello_world()\n```', usage }; } };
+            const router = { beginResponse: () => {}, run: async () => ({ success: true, result: 'hello_world: Hello, World!' }) };
+            const loop = new AgentLoop(chat, api, router, new Set(['hello_world']), {
+                summaryLine: 't', maxDepth: 10, tokenLimit, signal: null, nudge: null,
+                onUserMessage: () => {}, onAssistantMessage: () => {}, onModelRequest: () => {}
+            });
+            return loop.run('go').then(r => ({ reason: r.reason, usage: r.usage, modelCalls }));
+        };
 
         const tests = [
             // extractPytoolCalls
@@ -287,6 +323,95 @@
                 expected: { state: { status: 'failed', failures: '1', retry_limit: '1' }, fold: { value: 'failed', text: 'x' } }
             },
             {
+                name: 'service_error: counters untouched, queued even with child tasks',
+                run: () => run(true, { kind: 'service_error', message: 'API Error: 503' }, atTwo),
+                expected: { state: { status: 'queued', attempts: '3', failures: '2' }, fold: null }
+            },
+            {
+                name: 'budget: counters untouched, queued',
+                run: () => run(false, { kind: 'budget' }, atTwo),
+                expected: { state: { status: 'queued', attempts: '3', failures: '2' }, fold: null }
+            },
+            {
+                name: 'UNCHARGED: service_error and budget halt the harness, aborted does not',
+                run: () => [UNCHARGED.aborted === null, typeof UNCHARGED.service_error, typeof UNCHARGED.budget, UNCHARGED.service_error({ message: 'API Error: 503' }).includes('API Error: 503')],
+                expected: [true, 'function', 'function', true]
+            },
+
+            // outcomeOfError
+            {
+                name: 'outcomeOfError: abort in either form',
+                run: () => [outcomeOfError(new AbortedError()).kind, outcomeOfError(new DOMException('x', 'AbortError')).kind],
+                expected: ['aborted', 'aborted']
+            },
+            {
+                name: 'outcomeOfError: service ApiError is service_error',
+                run: () => outcomeOfError(new ApiError('API Error: 429', 'service', true)),
+                expected: { kind: 'service_error', message: 'API Error: 429' }
+            },
+            {
+                name: 'outcomeOfError: request ApiError and plain errors charge the task',
+                run: () => [outcomeOfError(new ApiError('API Error: 400', 'request', false)), outcomeOfError(new Error('boom'))],
+                expected: [{ kind: 'error', message: 'API Error: 400' }, { kind: 'error', message: 'boom' }]
+            },
+
+            // classifyStatus
+            {
+                name: 'classifyStatus: 408, 429 and 5xx are retryable service failures',
+                run: () => [408, 429, 500, 503].map(classifyStatus),
+                expected: [408, 429, 500, 503].map(() => ({ blame: 'service', retryable: true }))
+            },
+            {
+                name: 'classifyStatus: 401 and 402 are service failures that are not retried',
+                run: () => [401, 402].map(classifyStatus),
+                expected: [401, 402].map(() => ({ blame: 'service', retryable: false }))
+            },
+            {
+                name: 'classifyStatus: other 4xx belong to the request',
+                run: () => [400, 403, 404, 413].map(classifyStatus),
+                expected: [400, 403, 404, 413].map(() => ({ blame: 'request', retryable: false }))
+            },
+
+            // withRetries
+            {
+                name: 'withRetries: first success makes no wait',
+                run: () => retryRun(['ok'], [10, 20]),
+                expected: { value: 'ok', attempts: 1, waits: [] }
+            },
+            {
+                name: 'withRetries: retryable failures wait on the schedule, then succeed',
+                run: () => retryRun([retryable(), retryable(), 'ok'], [10, 20, 30]),
+                expected: { value: 'ok', attempts: 3, waits: [10, 20] }
+            },
+            {
+                name: 'withRetries: gives up with the last error after the schedule',
+                run: () => retryRun([retryable(), retryable(), retryable()], [10, 20]),
+                throws: 'API Error: 503'
+            },
+            {
+                name: 'withRetries: non-retryable ApiError is thrown at once',
+                run: () => retryRun([new ApiError('API Error: 401', 'service', false), 'ok'], [10, 20]),
+                throws: 'API Error: 401'
+            },
+            {
+                name: 'withRetries: other errors are thrown at once',
+                run: () => retryRun([new Error('boom'), 'ok'], [10, 20]),
+                throws: 'boom'
+            },
+
+            // AgentLoop token limit
+            {
+                name: 'AgentLoop: token limit ends the run as budget before the next model call',
+                run: () => budgetLoop(100, { promptTokens: 60, completionTokens: 60 }),
+                expected: { reason: 'budget', usage: { promptTokens: 60, completionTokens: 60 }, modelCalls: 1 }
+            },
+            {
+                name: 'AgentLoop: null token limit runs to the depth limit',
+                run: () => budgetLoop(null, { promptTokens: 60, completionTokens: 60 }),
+                expected: { reason: 'depth_limit', usage: { promptTokens: 600, completionTokens: 600 }, modelCalls: 10 }
+            },
+
+            {
                 name: 'missing failures counter throws',
                 run: () => run(false, { kind: 'error', message: 'x' }, [['status', 'running']]),
                 throws: 'missing failures'
@@ -303,7 +428,7 @@
         let passed = 0;
         let failed = 0;
 
-        tests.forEach((test, index) => {
+        for (const [index, test] of tests.entries()) {
             const testDiv = document.createElement('div');
             testDiv.className = 'test';
 
@@ -316,7 +441,7 @@
             resultDiv.className = 'test-result';
 
             try {
-                const result = test.run();
+                const result = await test.run();
                 if (test.throws) {
                     failed++;
                     testDiv.classList.add('fail');
@@ -348,7 +473,7 @@
 
             testDiv.appendChild(resultDiv);
             resultsDiv.appendChild(testDiv);
-        });
+        }
 
         summaryDiv.innerHTML = `<h2>Summary</h2>` +
             `<p>Total: ${tests.length} | ` +

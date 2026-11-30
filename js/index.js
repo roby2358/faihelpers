@@ -3,6 +3,7 @@ import { seedAllDocmems } from './system_prompts/seed.js';
 import { LineImporter } from './persist/line.js';
 import { ParagraphImporter } from './persist/paragraph.js';
 import { TomlSerializer } from './persist/toml.js';
+import { rotateSnapshot, readPreviousSnapshot, restoreSnapshot } from './persist/autosave.js';
 
 let currentDocmem = null;
 let selectedPersistRootId = null;
@@ -122,7 +123,40 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Initial render to show roots list
     await renderDocmem();
+    await announceAutosave();
 });
+
+function describeSnapshot(snapshot) {
+    return `${snapshot.docmems.length} docmems autosaved ${new Date(snapshot.savedAt).toLocaleString()}`;
+}
+
+async function announceAutosave() {
+    try {
+        const snapshot = await rotateSnapshot();
+        if (snapshot) {
+            showMessage(`${describeSnapshot(snapshot)}: Restore autosave on the Persist tab loads them`, 'info');
+        }
+    } catch (error) {
+        console.warn('Autosave unavailable:', error);
+    }
+}
+
+async function handlePersistRestore() {
+    try {
+        const snapshot = await readPreviousSnapshot();
+        if (!snapshot) {
+            showMessage('No autosave from an earlier session', 'error');
+            return;
+        }
+        if (!window.confirm(`Restore ${describeSnapshot(snapshot)}? Docmems with the same ids are replaced.`)) return;
+        await restoreSnapshot(snapshot);
+        showMessage(`Restored ${snapshot.docmems.length} docmems`, 'success');
+        await renderPersist();
+    } catch (error) {
+        console.error('Error restoring autosave:', error);
+        showMessage('Error restoring autosave: ' + error.message, 'error');
+    }
+}
 
 function initTabs() {
     const tabButtons = document.querySelectorAll('.tab-button');
@@ -893,6 +927,8 @@ function initPersist() {
     if (dumpAllBtn) {
         dumpAllBtn.addEventListener('click', () => handlePersistDumpAll());
     }
+
+    document.getElementById('persist-restore-btn').addEventListener('click', () => handlePersistRestore());
 }
 
 async function handlePersistDumpAll() {
