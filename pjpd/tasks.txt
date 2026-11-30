@@ -1,26 +1,10 @@
-Priority:   86
-Status: ToDo
-ID: svc-cutover-68hg
-Created: 2026-11-30T02:04:09Z
-Updated: 2026-11-30T02:32:46Z
-
-Make the Rust service the documented way to run the project and re-point the backlog at it.
-
-Goal: a newcomer reading README and CLAUDE.md runs the service, and no open task still tells an agent to edit the frozen browser code.
-
-Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
-
-Rewrite README.md and CLAUDE.md for the service: how to build and run (cargo, the justfile recipes, copying .env.example to .env and setting FAIHELPERS_DB, FAIHELPERS_PORT and OPENROUTER_API_KEY), the module layout of src/ and web/, the test layout (tests/R-n and the coverage test), the SQLite patterns that replace the DuckDB WASM section, and updated pitfalls (the no-persistence pitfall goes away). Keep one short section pointing at browser/ as the frozen earlier implementation with just recipes browser-up and browser-down that serve it; the plain up and down recipes run and stop the service. Go through every open record in pjpd/tasks.txt and pjpd/ideas.txt: rewrite each so its file paths and steps target the Rust service and web/ instead of browser/js, keeping its goal and priority; mark as done with a note in the report any that the port already delivered (for example persistence across reloads, a database management view if present); list in the report any whose design no longer makes sense for the user to rule on, without deleting them. Add a DECISIONS Record for the cutover. Run a teleology pass over ONTOLOGY (does each rule still serve its stated goal after the port) and report findings without changing design.
-
-Done when: following README from a clean checkout builds, starts the service and loads the UI; grep for "browser/js" over pjpd/tasks.txt and pjpd/ideas.txt finds nothing in open records; cargo test and the coverage test pass; the report lists rewritten, closed and questionable backlog records.
-----
 Priority:   85
 Status: ToDo
 ID: import-tmpl-9enm
 Created: 2026-09-14T00:16:22Z
 Updated: 2026-09-14T00:16:22Z
 
-Add an "Import template" button to the Tasks tab (browser/js/tasks_panel.js). Clicking it opens a file picker for a .toml file, parses it with the existing TOML import in browser/js/persist/toml.js, and creates a new task docmem from it (the file's root node becomes the task docmem root). After import, the new task docmem should be selected in the Tasks tab so the harness can be run on it immediately. Reuse the Persist tab's load path rather than duplicating parsing. Update docs/ONTOLOGY.md and docs/CRITERIA.md to describe the button and add a docs/DECISIONS.md entry.
+Add an "Import template" button to the Tasks tab (web/index.html, web/js/tasks_panel.js). Clicking it opens a file picker for a .toml file and sends the file's text through the existing toml.import interface command, the same command the Persist tab's Load .toml uses, so the page does no parsing. The file's root node becomes the task docmem root. After import, select the imported task docmem in the Tasks tab so the harness can be started on it immediately; when the imported root is not a task docmem (its context_type is not task_list) it cannot be selected there, so show that on the message bar. Update docs/ONTOLOGY.md and docs/CRITERIA.md to describe the button, extend tests/ui/check.mjs (run by just cc-ui-check) to import a template and see it selected, and add a docs/DECISIONS.md entry.
 ----
 Priority:   80
 Status: ToDo
@@ -34,15 +18,7 @@ docmem_update_content("9yu7wxh6") <<<
 Marge slammed a stack of fins on the counter. "Rob didn't show," she said.
 ```
 Rationale: long prose in Python string literals is where parse errors and dropped arguments happen (a paragraph ending in a dialogue quote before """ broke a ten-call batch in a DeepSeek v4 Pro run); the fence itself never fails, and the agent loop already runs every fence in a response, so batching is preserved with one call per fence. Benefits: a parse error discards one call instead of the whole batch, and each fence maps to exactly one result line.
-Work: edit browser/js/pytool/pytool.pegjs (remove the statement list, add the heredoc tail rule, make a second command in a fence fail with the message "one command per fence"), regenerate browser/js/pytool/pytool_parser.js with peggy, update docs/ONTOLOGY.md and docs/CRITERIA.md for the parser change, update browser/js/pytool/test_pytool_parser.html with cases for heredoc, quote-terminated content, and the two-commands error, reword browser/js/docmem_tools/docmem_prompt.js and browser/js/system_tools prompts so "share a block" becomes "in the same response" and show one heredoc example near the top, and add a docs/DECISIONS.md entry.
-----
-Priority:   75
-Status: ToDo
-ID: persist-bzb3
-Created: 2026-07-03T01:55:47Z
-Updated: 2026-07-03T01:55:47Z
-
-Implement persistence for the SQLite database using IndexedDB so that docmem data survives page reloads and browser sessions. Serialize the database state to IndexedDB on save operations and restore it when loading a docmem instance.
+Work: in src/pytool.rs, change the peg grammar (remove the statement list, add the heredoc tail rule, make a second command in a fence fail with the message "one command per fence") and keep block extraction as it is; update the Pytool grammar and Block extraction rules in docs/ONTOLOGY.md and their rows in docs/CRITERIA.md; add cases to tests/R-57 (heredoc, quote-terminated content, the two-commands error) and adjust tests/R-59 and tests/R-60 where they put several calls in one block; reword src/prompts.rs so "in the same pytool block" and "multiple calls in a single block" become "in the same response", and show one heredoc example near the top; update tests/R-65 if it pins the prompt text; add a docs/DECISIONS.md entry.
 ----
 Priority:   70
 Status: ToDo
@@ -50,13 +26,13 @@ ID: status-ctx-5egg
 Created: 2026-09-14T06:07:05Z
 Updated: 2026-09-14T06:07:05Z
 
-Move a task node's status out of the {key=value} state block in its text and into the node's context_value, the way summary nodes already carry done or failed in context_value. Task nodes become context_type "task", context_name = lens, context_value = one of queued, running, waiting, done, failed. The state block keeps only the run ledger: attempts, failures, chat, read, model, retry_limit, updated.
+Move a task node's status out of the {key=value} state block in its text and into the node's context_value, the way summary nodes already carry done or failed in context_value. Task nodes become context_type "task", context_name = lens, context_value = one of queued, running, waiting, done, failed. The state block keeps only the run ledger: attempts, failures, chat, read, model, retry_limit, tokens_in, tokens_out, updated.
 
-Code (browser/js/task_harness.js): selectNext/isEligible read node.contextValue, not the parsed block; an empty or unknown context_value on a task node is an error (fail fast, no fallback to queued). Remove the queued fallback from parseStateBlock, which returns an empty state when no block is present. resetStaleRunning, runTask, applyTermination and terminate write status via docmem.updateContext(nodeId, node.contextType, node.contextName, status) and the ledger via the existing writeState; termination makes two calls, no combined Docmem update is added. The task message tells workers to create child tasks with docmem_create_node("append-child", <id>, "task", "", "queued", <instruction>) and drops the "text starting with {status=queued}" wording.
+Code: in src/harness.rs, selection and eligibility read node.context_value, not the parsed block; an empty or unknown context_value on a task node is an error (fail fast, no fallback to queued). In src/task_state.rs, remove the {status=queued} fallback from the parse, which returns an empty state when no block is present, and have the termination table return the status separately from the ledger. The stale-running reset, the run start, termination and fold in src/harness.rs write status with Store::update_context(node, type, name, status) and the ledger with the existing state-block write; termination makes two writes, no combined store operation is added. The task message constant tells workers to create child tasks with docmem_create_node("append-child", <id>, "task", "", "queued", <instruction>) and drops the "text starting with {status=queued}" wording.
 
-Panel (browser/js/tasks_panel.js): addTask appends with context_value "queued" and plain instruction text; setStatus uses updateContext; renderRow shows the status from context_value beside the ledger block.
+Hand edits (src/supervisor.rs): add_task appends with context_value "queued" and plain instruction text; requeue uses update_context. Tasks tab (web/js/tasks_panel.js): each row shows the status from context_value beside the ledger block.
 
-Spec: update docs/ONTOLOGY.md and docs/CRITERIA.md (state block, task node shape, selection, termination, worker child-task instructions) to the new layout and add a docs/DECISIONS.md entry. Existing dumps in toml/ keep their old blocks; they are read-only fixtures and need no migration. Verify in browser/js/test_task_harness.html: selection ignores a stale status key in the block, an empty context_value throws, and finish/fail set both context_value and the summary.
+Spec: update docs/ONTOLOGY.md and docs/CRITERIA.md (state block, task node shape, selection, termination, task message, hand edits) to the new layout and add a docs/DECISIONS.md entry. Task docmems already in a database file, and the dumps in toml/, keep their old blocks and would fail the new check; do not add a migration, say so in the report. Verify in tests/R-73, R-74, R-78 and R-83: selection ignores a stale status key in the block, an empty context_value is an error, and finish and fail set both context_value and the summary.
 ----
 Priority:   65
 Status: ToDo
@@ -64,7 +40,7 @@ ID: sensory-3eiu
 Created: 2026-07-02T06:44:10Z
 Updated: 2026-07-03T01:55:48Z
 
-Add a "sensory" docmem to the chat context: ambient situational information such as current time, location, temperature/weather, and other random sensory details. It goes at the very end of the message list — after the recency-sorted docmem expansions — which fits the most-volatile-last ordering, since it changes every turn anyway (per the cache-stability ordering in docs/ONTOLOGY.md; keeping it last means its churn invalidates nothing else).
+Add a "sensory" docmem to the chat context: ambient situational information such as current time, location, temperature/weather, and other random sensory details. It goes at the very end of the system part of the message list built in src/chat.rs, after the docmem context messages, which fits the most-volatile-last ordering, since it changes every turn anyway (per the Message list rule in docs/ONTOLOGY.md; keeping it after the cacheable prefix means its churn invalidates nothing else). Update the Message list rule in docs/ONTOLOGY.md, its row in docs/CRITERIA.md and the fixtures under tests/R-67, and add a docs/DECISIONS.md entry.
 ----
 Priority:   60
 Status: ToDo
@@ -72,15 +48,7 @@ ID: model-record-fmjt
 Created: 2026-09-14T00:27:49Z
 Updated: 2026-09-14T00:27:49Z
 
-TOML dumps do not record which model ran a chat, so dump reviews cannot attribute behavior to a model. Record the OpenRouter model id on each chat session docmem when the chat is created or when the first request is sent (e.g. in the chat root's context value alongside the date, or as a state key on the task harness chat root). Cover both chat-panel chats and task-harness chats (browser/js/chat.js, browser/js/task_harness.js). Update docs/ONTOLOGY.md and docs/CRITERIA.md to describe the field and add a docs/DECISIONS.md entry.
-----
-Priority:   55
-Status: ToDo
-ID: docmem-tests-6h9i
-Created: 2026-07-03T02:05:54Z
-Updated: 2026-07-03T02:05:54Z
-
-Create a browser test page for docmem core invariants, like the existing parser test pages (browser/js/bash/test_command_parser.html). Cover: hash formula includes exactly parent_id|context_type|context_name|context_value|text|order (not readonly); order interpolation stays monotonic under repeated insertion; optimistic locking raises OptimisticLockError on concurrent modification; expandToLength never orphans a node (every included node's parent is included) and totalCount is accurate; focus registry set/clear/fallback-on-deleted-node behavior. These invariants currently have no automated coverage and regress silently.
+TOML dumps do not record which model ran a chat, so dump reviews cannot attribute behavior to a model. Record the OpenRouter model id on each chat docmem when the chat is created or when the first request is sent (for example in the chat root's context, or as a state key on the task's block; today the harness reads a model key that only a worker or the user writes, and never records the session model it used). Cover both the user-facing chat (src/server/chat_run.rs, src/chat.rs create_chat_session) and task-harness chats (src/harness.rs). Update docs/ONTOLOGY.md and docs/CRITERIA.md to describe the field, extend the tests of the Chat session creation and Run a task rows (tests/R-66, tests/R-75), and add a docs/DECISIONS.md entry.
 ----
 Priority:   55
 Status: ToDo
@@ -88,7 +56,7 @@ ID: lenses-xk5d
 Created: 2026-09-07T00:33:59Z
 Updated: 2026-09-07T00:33:59Z
 
-Add editing-lens seed docmems for fiction passes (continuity, pacing, dialogue, prose rhythm, POV discipline, and a drafting lens), each a readonly system-prompt docmem in browser/js/system_prompts. Add a fiction seed with arcs, characters, timeline, and scenes per docs/WHITEPAPER_NARRATIVE_COHERENCE_ENGINE.md. A task names its lens and the runner includes only that lens plus the root prompt.
+Add editing-lens seed docmems for fiction passes (continuity, pacing, dialogue, prose rhythm, POV discipline, and a drafting lens), each a readonly system-prompt docmem shipped as a TOML file in src/seeds/ and listed in src/seed.rs beside root-prompt, so it is created when absent and can be reseeded from the Persist tab. Add a fiction seed with arcs, characters, timeline, and scenes per docs/WHITEPAPER_NARRATIVE_COHERENCE_ENGINE.md. A task names its lens in context_name and the runner includes only that lens plus the root prompt (the Message list rule already does this). Update the Seed docmem entity and Seeding rule in docs/ONTOLOGY.md, the seeding rows in docs/CRITERIA.md and their tests, and add a docs/DECISIONS.md entry.
 ----
 Priority:   50
 Status: ToDo
@@ -96,7 +64,7 @@ ID: compress-dv9d
 Created: 2026-09-07T05:03:17Z
 Updated: 2026-09-07T05:03:17Z
 
-Size-triggered chat compression. The agent loop records turns flat under the chat root and never summarizes on its own; compression happens only when the model calls docmem_add_summary on a range of its own messages or the user does it from the UI. Add a trigger: when the chat docmem's token count (or the built message list) exceeds a configurable threshold, prompt the model, via the per-turn $ System.turn() message, to summarize the oldest contiguous range of messages with docmem_add_summary, and surface the same nudge in the Chat tab for the user. Do not summarize automatically without a model or user action. Update docs/ONTOLOGY.md and docs/CRITERIA.md with the threshold and the nudge text, and add a docs/DECISIONS.md entry.
+Size-triggered chat compression. The agent loop (src/agent_loop.rs) records turns flat under the chat root and never summarizes on its own; compression happens only when the model calls docmem_add_summary on a range of its own messages or the user does it from the Docmem tab. Add a trigger: when the chat docmem's token count (or the built message list) exceeds a threshold constant, prompt the model to summarize the oldest contiguous range of messages with docmem_add_summary, through a framework-generated "$ System.turn()" message (no per-turn message exists today; only the nudges use that header, so adding one is part of this work and goes at the very end of the message list), and surface the same nudge in the Chat tab (web/js/chat.js) for the user. Do not summarize automatically without a model or user action. Update docs/ONTOLOGY.md and docs/CRITERIA.md with the threshold and the nudge text, and add a docs/DECISIONS.md entry.
 ----
 Priority:   50
 Status: ToDo
@@ -104,7 +72,7 @@ ID: chat-summ-8nka
 Created: 2026-09-07T05:20:32Z
 Updated: 2026-09-07T05:21:30Z
 
-Let the model summarize its own chat history. Today the chat docmem is hidden from the model: chat_ roots are filtered out of the roster and expansions, so it never sees its chat root ID or its message node IDs, and the prompts never say the conversation is a docmem. Asked to summarize the conversation, the model instead copied facts into a new docmem and summarized that. Fix: (1) tell the model in the docmem prompt that its conversation is a chat docmem whose messages are sibling leaf nodes under the chat root, and that it may compress older history by calling docmem_add_summary on a contiguous range of them; (2) give it the IDs it needs, preferably through the per-turn $ System.turn() message, e.g. the chat root ID and the IDs of the oldest and newest messages not yet under a summary, without expanding the whole chat into context; (3) verify the summary node is then sent as the collapsed tool-call pair and its children are omitted. Keep chat roots out of the roster otherwise. Alternatives to weigh: the harness could do it automatically (the loop picks the range and makes a separate model call to write the summary text, then calls addSummary itself), or a new dedicated tool such as chat_summarize(summary_text) that takes only the text and lets the framework choose the range, so the model never needs message IDs. Update docs/ONTOLOGY.md and docs/CRITERIA.md and add a docs/DECISIONS.md entry.
+Let the model summarize its own chat history. Today the chat docmem is hidden from the model: chat roots are left out of the roster and the docmem context messages (src/chat.rs), so it never sees its chat root ID or its message node IDs, and the tool prompts (src/prompts.rs) never say the conversation is a docmem. Asked to summarize the conversation, the model instead copied facts into a new docmem and summarized that. Fix: (1) tell the model in the docmem prompt that its conversation is a chat docmem whose messages are sibling leaf nodes under the chat root, and that it may compress older history by calling docmem_add_summary on a contiguous range of them; (2) give it the IDs it needs, preferably through a framework-generated "$ System.turn()" message at the end of the message list (none exists today; only the nudges use that header), e.g. the chat root ID and the IDs of the oldest and newest messages not yet under a summary, without expanding the whole chat into context; (3) verify the summary node is then sent as the collapsed tool-call pair and its children are omitted. Keep chat roots out of the roster otherwise. Alternatives to weigh: the harness could do it automatically (the loop picks the range and makes a separate model call to write the summary text, then adds the summary itself), or a new dedicated tool such as chat_summarize(summary_text) that takes only the text and lets the framework choose the range, so the model never needs message IDs. Update docs/ONTOLOGY.md and docs/CRITERIA.md and add a docs/DECISIONS.md entry.
 ----
 Priority:   50
 Status: ToDo
@@ -112,7 +80,7 @@ ID: reasoning-v6tx
 Created: 2026-09-12T23:36:27Z
 Updated: 2026-09-12T23:36:27Z
 
-Make reasoning a checkbox on the Chat page. Currently `REASONING` is a constant in browser/js/agent_loop.js (true), sent as OpenRouter's `reasoning.enabled` in OpenRouterAPI.buildRequestBody and shown in the chat status line. Add an "Include reasoning" checkbox next to the model dropdown in index.html, read it in chat.js / tasks_panel.js when constructing the AgentLoop, and pass it through explicitly (no default parameter) so both the Chat tab and the task harness honor it. Fable requires reasoning on; small models run cheaper with it off.
+Make reasoning a checkbox on the Chat page. Currently REASONING is a constant in src/openrouter.rs (on), sent as OpenRouter's reasoning.enabled in the request body and reported in the chat_status event. Add an "Include reasoning" checkbox next to the model dropdown in web/index.html, send it from web/js/chat.js and web/js/tasks_panel.js as a new required reasoning argument of the chat.start and tasks.start interface commands (src/server/dispatch.rs), and pass it explicitly (no default) through the ModelSource client to the request, so both the Chat tab and the task harness honor it; like model and budget it is fixed for a harness session. Fable requires reasoning on; small models run cheaper with it off. Update docs/ONTOLOGY.md (Model request, the commands table, REASONING in Numbers) and docs/CRITERIA.md with their tests (tests/R-69, R-109, R-115), and add a docs/DECISIONS.md entry.
 ----
 Priority:   50
 Status: ToDo
@@ -120,7 +88,7 @@ ID: narrow-guard-cf7v
 Created: 2026-09-14T05:57:32Z
 Updated: 2026-09-14T05:57:32Z
 
-In browser/js/tasks_panel.js, guardStopped() refuses every hand edit (edit, requeue, move, delete) on every task node while the harness is started. The hazard it exists to prevent is narrower: hand edits to the node the harness is currently writing (harness.current), and deleting that node or one of its ancestors, which makes the harness's terminal writeState throw and stops the whole loop. Under the node-ownership write model in docs/ONTOLOGY.md (Who writes when), editing a queued sibling, requeuing a failed task, or reordering what runs next are safe during a run and are the sideways steering the continuous-loop goal wants. Replace the state-keyed guard with a node-keyed one: refuse edit/requeue/move on the running node, refuse delete on the running node and its ancestors, allow everything else while started. Keep the docmem-switch refusal keyed on harness state. Update the start and stop rules in docs/ONTOLOGY.md and docs/CRITERIA.md (currently "every other hand edit MUST be refused while started") to the new rule, and add a docs/DECISIONS.md entry. Verify with the harness running that moving a queued sibling changes which task runs next without an OptimisticLockError.
+In src/supervisor.rs, check_hand_edit refuses every hand edit (tasks.edit, tasks.requeue, tasks.move, tasks.delete, and the node.* edits on the task docmem) while that docmem's harness is started. The hazard it exists to prevent is narrower: hand edits to the node the harness is currently writing (the harness's current task), and deleting that node or one of its ancestors, which makes the harness's terminal state-block write fail and stops the whole loop. Under the write-ownership-by-node invariant in docs/ONTOLOGY.md, editing a queued sibling, requeuing a failed task, or reordering what runs next are safe during a run and are the sideways steering the continuous-loop goal wants. Replace the state-keyed guard with a node-keyed one: refuse edit, requeue and move on the running node, refuse delete on the running node and its ancestors, allow everything else while started. Keep the docmem.delete refusal for a task docmem whose harness is started. Update the Hand edits to tasks rule and the abuse table in docs/ONTOLOGY.md and docs/CRITERIA.md (currently "refused while that task docmem's harness is started") to the new rule, with tests in tests/R-83 and the tasks.* command rows, and add a docs/DECISIONS.md entry. Verify with the harness running that moving a queued sibling changes which task runs next without an optimistic-lock error.
 ----
 Priority:   45
 Status: ToDo
@@ -134,7 +102,7 @@ ID: req-log-hixf
 Created: 2026-07-03T02:05:57Z
 Updated: 2026-07-03T02:05:57Z
 
-Persist raw LLM request/response pairs per turn for post-hoc debugging. OpenRouterAPI.logRequest currently dumps to console only, which evaporates on reload — when a small model does something baffling, the interesting request is often gone. Keep an in-memory ring buffer of (request messages JSON, response, timestamp, model) and add a download/export from the Persist tab. Also enables diffing turn N vs N+1 message lists to verify prompt-cache prefix stability is actually holding.
+Keep raw LLM request/response pairs per turn for post-hoc debugging. Today the OpenRouter client (src/openrouter.rs) keeps nothing but usage, and chat.status reports only the size of the latest request, so when a small model does something baffling the interesting request is gone. Keep a bounded ring of (request messages JSON, response, timestamp, model, source chat or harness) in the server, like the harness log ring, with an interface command to export it and a download on the Persist tab (web/js/persist_panel.js). Also enables diffing turn N vs N+1 message lists to verify prompt-cache prefix stability is actually holding. Decide whether the ring lives only in memory or in the database, and update docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md.
 ----
 Priority:   45
 Status: ToDo
@@ -142,39 +110,7 @@ ID: node-updated-fv7r
 Created: 2026-09-12T07:01:11Z
 Updated: 2026-09-12T07:01:11Z
 
-Add an updated_at timestamp column to the docmem node definition (DuckDB schema, Node class in browser/js/docmem_tools/docmem_types.js, TOML round-trip in browser/js/persist/toml.js). Set it on every create and update. Keep it out of the hash formula. Once present, the task harness should use it instead of the `updated` key it currently writes in task state blocks, and docs/ONTOLOGY.md should drop that key.
-----
-Priority:   45
-Status: ToDo
-ID: cmd-registry-9tp8
-Created: 2026-09-14T08:16:38Z
-Updated: 2026-09-14T08:16:38Z
-
-Collapse the per-command facts scattered across browser/js/command_router.js and browser/js/docmem_tools/docmem_commands.js into one command registry. Today adding a docmem command means editing four places: the KNOWN_DOCMEM_COMMANDS set, the STATIC_DOCMEM_COMMANDS set (commands that run without an active docmem), the NODE_ID_ARGS table (which argument positions hold node ids, used to resolve the reserved "last" reference), and the switch in executeDocmemCommand that checks arity and calls the handler. The "places a node" fact is implied only by whether a handler's result carries placedId. Replace these with a single table keyed by command name whose entry holds: the usage string and minimum arity, whether it needs an active docmem, the node-id argument positions, whether it places a node (sets "last"), and the handler function. Derive KNOWN_DOCMEM_COMMANDS, the static set, and the last-resolution positions from the table, and drive dispatch from it so the switch goes away. Keep result wording and error messages unchanged so browser/js/test_command_router.html and the prompt examples still hold; extend that test page with a check that every entry in KNOWN_DOCMEM_COMMANDS has a registry entry. Add a docs/DECISIONS.md entry; no spec change since behavior is unchanged.
-----
-Priority:   45
-Status: ToDo
-ID: focus-home-g5h7
-Created: 2026-09-14T08:43:19Z
-Updated: 2026-09-14T08:43:19Z
-
-Move the focus registry out of the docmem store and beside the context serializer. Today the per-root focus map lives as statics on DocmemStore in browser/js/docmem_tools/docmem.js (focusByRoot, setFocus, getFocus, clearFocus), reached through Docmem by static inheritance. Focus is not a property of the node table: it is in-memory session state that only context serialization reads. The sole reader is DocmemChat in browser/js/docmem_chat.js (getFocus when building the message list, clearFocus when the focus node is gone); the sole writer is the docmem_focus command in browser/js/docmem_tools/docmem_commands.js.
-
-Work: create a small focus registry module in the chat layer (for example browser/js/focus_registry.js exporting a FocusRegistry with set, get, clear keyed by root id, or plain functions over one module-level Map), have DocmemChat and the focus command import it, and delete the statics from DocmemStore. Keep the behavior identical: focus is per root, in memory only, cleared when the focus node no longer exists, and docmem_focus(root, root) clears it. Update docs/ONTOLOGY.md so the focus rule names the registry as chat-layer state rather than docmem state, leave the docmem entities without any focus mention, and add a docs/DECISIONS.md entry. Add a case to browser/js/test_command_router.html covering set, clear via docmem_focus(root, root), and fallback when the focused node is deleted.
-----
-Priority:   45
-Status: ToDo
-ID: toml-colon-r7wi
-Created: 2026-11-30T02:58:15Z
-Updated: 2026-11-30T02:58:15Z
-
-Fix TOML import in the browser app for context values that contain a colon.
-
-Goal: a task docmem or chat docmem saved to TOML loads back. Today parseContext in browser/js/persist/toml.js splits the context string on every colon and returns three nulls unless there are exactly three parts; the Node constructor then throws "contextType, contextName, and contextValue are required". Task docmem roots and chat roots hold an ISO timestamp in context_value, so they cannot be imported, and Restore autosave on the Persist tab fails for them.
-
-Design: parseContext splits on the first two colons only; everything after the second colon is the context value. A string with fewer than two colons stays an error. formatContext is unchanged.
-
-Done when: a test case shows parseContext("task_list:tasks:2026-09-13T23:35:40.026Z") returns type task_list, name tasks and the full timestamp as value; a task docmem with one task saved from the Persist tab loads back through Load .toml; Restore autosave restores a task docmem.
+The node table has created_at and updated_at columns, set on every write and kept out of the hash; the task harness still writes its own `updated` key in every state block (src/harness.rs, the state-block write) and on the task root. Make the harness rely on the node's updated_at instead: stop writing the `updated` key, show the node's updated_at wherever the key was shown (the Tasks tab, web/js/tasks_panel.js), and drop the key from the State block entity, the task root's block and the rules in docs/ONTOLOGY.md, with docs/CRITERIA.md and the tests of the state block and run rows (tests/R-73, tests/R-75) updated, and a docs/DECISIONS.md entry.
 ----
 Priority:   40
 Status: ToDo
@@ -182,7 +118,7 @@ ID: view-meta-4a6m
 Created: 2026-07-03T01:55:49Z
 Updated: 2026-07-03T01:55:49Z
 
-Add a checkbox to the View page that allows users to toggle showing or hiding metadata. When checked, display node metadata (context_type, context_name, context_value, token counts, order values, timestamps, etc.) alongside the content. When unchecked, show only the content without metadata. This provides a cleaner view option for reading documents while still allowing access to structural information when needed.
+Add a checkbox to the View tab (web/index.html, web/js/view_panel.js) that toggles showing or hiding metadata. When checked, display node metadata (the metadata line of id, context and updated_at, plus token counts, order values and created_at from the node the service sends) alongside the content. When unchecked, show only the content. Today the expanded view always shows each node's metadata line. This provides a cleaner view option for reading documents while still allowing access to structural information when needed. Extend tests/ui/check.mjs (just cc-ui-check) and the View row in docs/CRITERIA.md.
 ----
 Priority:   40
 Status: ToDo
@@ -200,7 +136,7 @@ Priority:   40
 Status: ToDo
 ID: ro-cache-wj6d
 
-Support caching read-only docmems by ordering them first in the system messages and marking them with cache_control ephemeral. Read-only docmems should be placed before dynamic docmems in the message list, with cache control applied, so they can be cached separately from frequently-changing docmem contexts.
+Support caching read-only docmems by ordering them first among the docmem context messages and marking them with cache_control ephemeral. In the message list built in src/chat.rs, read-only docmems should be placed before dynamic docmem context messages, with cache control applied, so they can be cached separately from frequently-changing docmem contexts. Update the Message list rule in docs/ONTOLOGY.md, its fixtures under tests/R-67, and add a docs/DECISIONS.md entry.
 ----
 Priority:   40
 Status: ToDo
@@ -208,7 +144,7 @@ ID: sys-status-48jb
 Created: 2026-07-03T02:08:57Z
 Updated: 2026-09-07T01:51:30Z
 
-Extend the framework-generated $ System.turn() user message (the final message of every turn, see docs/ONTOLOGY.md) with a small status readout: turn count, agent depth (root vs delegated), token budget usage, and pending delegation state. Follows the fake-call conventions: System. prefix, plain undecorated output. It sits at the very end of the list so its per-turn churn invalidates no cacheable prefix.
+Add a framework-generated "$ System.turn()" user message as the final message of every turn, built in src/chat.rs, carrying a small status readout: turn count, run kind (chat or task worker), token budget usage, and the task being run. No such per-turn message exists today; the nudges are the only messages with that header. Follow the fake-call conventions: System. prefix, plain undecorated output. It sits at the very end of the list so its per-turn churn invalidates no cacheable prefix. Update the Message list rule in docs/ONTOLOGY.md and its fixtures under tests/R-67, and add a docs/DECISIONS.md entry.
 ----
 Priority:   40
 Status: ToDo
@@ -216,63 +152,7 @@ ID: add-selected-2fxp
 Created: 2026-09-14T05:12:10Z
 Updated: 2026-09-14T05:12:10Z
 
-Add an "Add to selected" button to the Tasks tab (browser/js/tasks_panel.js) next to "Add task". "Add task" always appends the new task node as the last child of the task root. "Add to selected" appends it as the last child of the selected task node instead, so the user can queue a subtask by hand. Disable or refuse it when no task node is selected, when the selected node is a summary, or when the selected node is the task currently running (the worker may be creating children under it). Appending under a queued or waiting task is safe in any harness state, since a node's hash does not cover its children. Update docs/ONTOLOGY.md and docs/CRITERIA.md to describe both controls and add a docs/DECISIONS.md entry.
-----
-Priority:   40
-Status: ToDo
-ID: toml-space-v6kk
-Created: 2026-11-30T02:58:15Z
-Updated: 2026-11-30T02:58:15Z
-
-Preserve leading and trailing whitespace of node content through TOML export and import in the browser app.
-
-Goal: content round-trips exactly. Today unescapeMultilineString in browser/js/persist/toml.js trims the value, so content that begins or ends with spaces or blank lines comes back shortened.
-
-Design: remove the trim from unescapeMultilineString. escapeValue writes a newline after the opening triple quote and before the closing one; the parser strips exactly those two newlines and nothing else. Content whose only special feature is leading or trailing whitespace is written in the triple-quoted form so the plain-quoted path needs no change.
-
-Done when: a round-trip test over contents "  two leading spaces", "trailing newline\n", "\n\nleading blank lines" and a paragraph ending in a double quote returns each string unchanged.
-----
-Priority:   40
-Status: ToDo
-ID: import-ro-8a3e
-Created: 2026-11-30T02:58:15Z
-Updated: 2026-11-30T02:58:15Z
-
-Mark nodes created by text-file upload as readonly in the browser app.
-
-Goal: imported source text cannot be edited, as the docmem design states (agents write beside readonly nodes, not over them). Today browser/js/persist/line.js and browser/js/persist/paragraph.js pass readonly 0 to createAndInsertNode.
-
-Design: both importers pass readonly 1 for every node they create. The root they create stays writable.
-
-Done when: after uploading a text file by lines and another by paragraphs, docmem_update_content on an imported node fails with "Cannot update readonly node", and the Docmem tab shows the nodes as readonly.
-----
-Priority:   40
-Status: ToDo
-ID: toml-block-dzjq
-Created: 2026-11-30T03:07:57Z
-Updated: 2026-11-30T03:07:57Z
-
-Make multi-line content survive TOML import in the browser app when its lines look like TOML syntax.
-
-Goal: any text exported to TOML imports back unchanged. Today parseToml in browser/js/persist/toml.js tests each line for blank, comment (#) and section header ([...]) before it checks whether a triple-quoted content block has just opened, and parseMultilineString ends a block at any line whose trimmed text ends in three double quotes. So content whose first line starts with # loses that line, content whose first line looks like [x] starts a new section, leading blank lines vanish, and content with three double quotes at a line end is cut short. A context value containing a double quote or backslash is exported as a triple-quoted block that the importer cannot read at all.
-
-Design: in parseToml, check state.inMultilineString first, before the blank, comment and section tests. In parseMultilineString, close the block only on a line that is exactly three double quotes, and unescape backslash-triple-quote inside. In serializeSection, write the context with a one-line double-quoted form that escapes backslash and double quote, never the triple-quoted form.
-
-Done when: a round-trip test page case passes for contents "# Title\nbody", "[x]\nbody", "\n\nafter blanks", a content with three double quotes at the end of its first line, and a node whose context value contains a double quote.
-----
-Priority:   40
-Status: ToDo
-ID: copy-loop-dni7
-Created: 2026-11-30T03:07:57Z
-Updated: 2026-11-30T03:07:57Z
-
-Stop docmem_copy_node from running forever when the target is inside the copied subtree, in the browser app.
-
-Goal: copying a node under itself, under one of its descendants, or beside one of its own children finishes and copies the subtree as it stood. Today copyNodeRecursive in browser/js/docmem_tools/docmem.js inserts each copy and then reads the source's children, so a copy placed inside its own source is picked up as a child to copy, without end. (Found by reading the code; not yet reproduced.)
-
-Design: read the whole source subtree (ids, fields, child order) into memory before inserting anything, then insert the copy from that snapshot.
-
-Done when: browser/js/test_command_router.html has a case where docmem_copy_node("append-child", X, X) on a node X with two children returns, X then has three children, and the new child has exactly two children.
+Add an "Add to selected" button to the Tasks tab (web/index.html, web/js/tasks_panel.js) next to "Add task". "Add task" (tasks.add) always appends the new task node as the last child of the task root. "Add to selected" appends it as the last child of the selected task node instead, so the user can queue a subtask by hand. Back it with a new interface command in src/server/dispatch.rs and src/supervisor.rs taking the parent task id, text and lens; the service, not the page, refuses it when the parent is not a task node, is a summary, or is the task currently running (the worker may be creating children under it). Appending under a queued or waiting task is safe in any harness state, since a node's hash does not cover its children. Update docs/ONTOLOGY.md (Hand edits to tasks, the commands table) and docs/CRITERIA.md with a tests/R-n for the new command, and add a docs/DECISIONS.md entry.
 ----
 Priority:   35
 Status: ToDo
@@ -280,7 +160,7 @@ ID: arch-ann-i2di
 Created: 2026-07-03T01:55:50Z
 Updated: 2026-09-07T00:34:07Z
 
-Architect semantic search for docmem. Embeddings come from OpenRouter; storage is DuckDB WASM (not sql.js), so evaluate: (1) a FLOAT[] embedding column with array_cosine_similarity and brute-force scan, adequate for a single novel's worth of nodes; (2) the DuckDB vss extension if loadable in WASM; (3) a JS-side HNSW library (hnswlib-wasm) alongside DuckDB. Document the chosen approach. Defer until explicit task read-sets prove insufficient.
+Architect semantic search for docmem. Embeddings come from OpenRouter; storage is the service's SQLite database, so evaluate: (1) an embedding BLOB column or side table with a brute-force cosine scan in Rust, adequate for a single novel's worth of nodes; (2) the sqlite-vec extension loaded into the bundled SQLite; (3) an in-process HNSW crate alongside the store. Document the chosen approach. Defer until explicit task read-sets prove insufficient. Note that docs/ONTOLOGY.md lists semantic search as a non-goal for now, so this needs the user's ruling before design work.
 ----
 Priority:   35
 Status: ToDo
@@ -288,7 +168,7 @@ ID: wiki-view-atq9
 Created: 2026-07-03T01:55:49Z
 Updated: 2026-07-03T01:55:49Z
 
-Display a docmem as a wiki page with proper formatting and navigation. Render docmem content as a readable wiki page with formatted text, headers, sections, and navigation elements. This includes styling the content appropriately and providing a user-friendly interface for browsing docmem content as wiki documentation.
+Display a docmem as a wiki page with proper formatting and navigation, as a view in the web UI (web/, a mode of the View tab or its own tab) built from the existing tree.get or docmem.serialize interface commands. Render docmem content as a readable wiki page with formatted text, headers, sections, and navigation elements. This includes styling the content appropriately and providing a user-friendly interface for browsing docmem content as wiki documentation. Note that docs/ONTOLOGY.md lists wiki projections of docmems as a non-goal for now.
 ----
 Priority:   35
 Status: ToDo
@@ -296,7 +176,7 @@ ID: wiki-toc-5cps
 Created: 2026-07-03T01:55:49Z
 Updated: 2026-07-03T01:55:49Z
 
-Add a table of contents feature for docmem wiki pages. Generate and display a hierarchical table of contents based on the structure of wiki page nodes, allowing users to navigate through sections and subsections of the wiki content. The TOC should be auto-generated from the docmem node hierarchy.
+Add a table of contents feature for docmem wiki pages in the web UI (web/). Generate and display a hierarchical table of contents based on the structure of wiki page nodes, allowing users to navigate through sections and subsections of the wiki content. The TOC should be auto-generated from the docmem node hierarchy (tree.get or docmem.structure). Note that docs/ONTOLOGY.md lists wiki projections of docmems as a non-goal for now.
 ----
 Priority:   35
 Status: ToDo
@@ -304,7 +184,7 @@ ID: replay-qux7
 Created: 2026-07-03T02:06:00Z
 Updated: 2026-07-03T02:06:00Z
 
-Replay harness: take a logged request messages array, edit it (e.g., tweak one system message), resend via OpenRouterAPI.chat(), and compare responses side by side. OpenRouterAPI.chat() already accepts a messages array, so this is roughly a textarea plus send button on a dev tab. Gold for small-model prompt iteration. Depends on req-log for capturing the requests to replay.
+Replay harness: take a logged request messages array, edit it (e.g., tweak one system message), resend it through the model client (src/model.rs, src/openrouter.rs), and compare responses side by side. The client already takes a messages array, so this is roughly an interface command that sends a given array and returns the reply, plus a textarea and send button on a dev tab in web/. The key stays on the server. Gold for small-model prompt iteration. Depends on a request log for capturing the requests to replay.
 ----
 Priority:   35
 Status: ToDo
@@ -312,7 +192,7 @@ ID: auto-struct-ynxd
 Created: 2026-07-03T02:06:03Z
 Updated: 2026-07-03T02:06:03Z
 
-For docmems whose context serialization is truncated ([partial: ...]), consider auto-including the omitted structure as a second framework-generated fake system call, e.g. $ System.docmem_structure_to_context("<id>") followed by the skeleton of the subtrees that were left out. Saves the agent a turn of calling docmem_structure itself. Follow the established fake-call conventions: System. prefix, name distinct from the real docmem_structure command if output differs, byte-stable output for prompt caching.
+For docmems whose context message is truncated ([partial: ...], src/chat.rs context_message), consider auto-including the omitted structure as a second framework-generated fake system call, e.g. $ System.docmem_structure_to_context("<id>") followed by the skeleton of the subtrees that were left out. Saves the agent a turn of calling docmem_structure itself. Follow the established fake-call conventions: System. prefix, name distinct from the real docmem_structure command if output differs, byte-stable output for prompt caching. Update the Context message rule in docs/ONTOLOGY.md and tests/R-68.
 ----
 Priority:   35
 Status: ToDo
@@ -320,21 +200,7 @@ ID: chat-retain-fjbv
 Created: 2026-09-12T05:51:10Z
 Updated: 2026-09-12T05:51:10Z
 
-Define and implement a retention policy for chat docmems. Every agent run creates a chat_ docmem, and under the task harness each task node owns one (recorded in its state block), so they accumulate for the life of the page. Everything is in-memory today, so this is not urgent, but decide: keep a task's chat until the task is folded and then delete it, keep the N most recent, keep until the user clears them from the Tasks panel, or fold old chats into a summary node. Whatever the policy, the Tasks panel should let the user open the chat for any task node while it still exists, and TOML save/load should treat retained chats consistently.
-----
-Priority:   35
-Status: ToDo
-ID: create-empty-88g9
-Created: 2026-11-30T02:58:15Z
-Updated: 2026-11-30T02:58:15Z
-
-Refuse an empty root id in docmem_create in the browser app.
-
-Goal: no docmem can have the empty string as its root id. Today DocmemCommands.create in browser/js/docmem_tools/docmem_commands.js validates the id with empty allowed, so docmem_create("") creates such a root.
-
-Design: create() validates the root id as 1 to 24 characters after trimming and fails with "docmem_create requires root-id to be a string of length 1 to 24" otherwise.
-
-Done when: browser/js/test_command_router.html has a case showing docmem_create("") and docmem_create("   ") fail with that message and create no root.
+Define and implement a retention policy for chat docmems. Every agent run creates a chat docmem, and under the task harness each task node owns one (recorded in its state block's chat key), so they accumulate. The service's database is durable, so they now accumulate in the database file without end, not just for the life of a page. Decide: keep a task's chat until the task is folded and then delete it, keep the N most recent, keep until the user clears them from the Tasks tab, or fold old chats into a summary node. Whatever the policy, the Tasks tab (web/js/tasks_panel.js) should let the user open the chat for any task node while it still exists, and TOML export and import should treat retained chats consistently. Update docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md.
 ----
 Priority:   30
 Status: ToDo
@@ -342,19 +208,7 @@ ID: fts-3633
 Created: 2026-07-03T01:55:48Z
 Updated: 2026-09-07T00:34:04Z
 
-Full-text search for docmem beyond literal/wildcard/regex: ranked (BM25-style) search with phrase and boolean queries. The store is DuckDB WASM, not sql.js, so FTS5 does not apply; evaluate the DuckDB fts extension availability in WASM, or a JS-side inverted index (e.g. minisearch) rebuilt from the nodes table. Lower priority now that literal search exists and tasks carry explicit read-sets.
-----
-Priority:   30
-Status: ToDo
-ID: db-mgmt-fayc
-
-Implement database management functions for docmem instances. Add operations to clear/delete docmem documents, list all available docmem instances, view metadata about stored documents, and perform maintenance tasks. This will provide users with tools to manage their collection of docmem documents and clean up unused or outdated instances.
-----
-Priority:   30
-Status: ToDo
-ID: download-3ck4
-
-Add a download button that exports a serialized docmem document. Implement functionality to serialize the current docmem tree structure into a downloadable format (JSON, text, or other format) so users can save and share docmem documents. The download should include the full hierarchical structure with all nodes, their content, context information, and relationships.
+Full-text search for docmem beyond literal/wildcard/regex: ranked (BM25-style) search with phrase and boolean queries. The store is SQLite (rusqlite, bundled build, which compiles FTS5 in), so an FTS5 virtual table over node text and context, kept in step with the nodes table inside each write's transaction (triggers or the store's write paths), is the natural fit. Expose it as a search mode of docmem_search and docmem.search (src/search.rs, src/commands.rs, src/server/dispatch.rs). Lower priority now that literal search exists and tasks carry explicit read-sets. Update the Search rule in docs/ONTOLOGY.md, tests/R-35 and docs/DECISIONS.md.
 ----
 Priority:   30
 Status: ToDo
@@ -362,7 +216,7 @@ ID: chat-cache-eq84
 Created: 2026-07-02T07:22:14Z
 Updated: 2026-07-02T07:22:14Z
 
-Set cache_control: { type: 'ephemeral' } on the last chat message when building the message list, so providers with explicit (Anthropic-style) prompt caching cache the conversation history prefix. Currently only the two prompt system messages carry breakpoints, so the append-only chat history is re-billed as uncached input every turn on those providers. The marker moves forward each turn (standard incremental pattern); docmem expansions stay after it. ~3 lines in docmem_chat.js buildMessageList; harmless on providers that ignore the field. Low priority: this harness targets smaller models with implicit caching, where the existing message ordering already pays off. Related: ro-cache-wj6d (breakpoints for read-only docmems).
+Set cache_control: { type: 'ephemeral' } on the last chat message when building the message list in src/chat.rs, so providers with explicit (Anthropic-style) prompt caching cache the whole prefix, docmem context messages and conversation history included. Currently only the three prompt system messages (root prompt, lens, tool prompts) carry breakpoints, so the docmem context and the append-only chat history are re-billed as uncached input every turn on those providers. The marker moves forward each turn (standard incremental pattern); the docmem context messages sit before the chat history, so a docmem write invalidates the history after it. A few lines; harmless on providers that ignore the field. Low priority: this harness targets smaller models with implicit caching, where the existing message ordering already pays off. Update the Message list rule in docs/ONTOLOGY.md and the fixtures under tests/R-67.
 ----
 Priority:   30
 Status: ToDo
@@ -370,7 +224,7 @@ ID: empty-nodes-bh7g
 Created: 2026-07-03T02:06:05Z
 Updated: 2026-07-03T02:06:05Z
 
-formatNodesExpanded in docmem_chat.js renders empty-text nodes (e.g., bare root nodes) as a metadata line followed by a blank line before the first --- separator. Consider filtering empty-text nodes from the expanded serialization the way serialize() does, or rendering them metadata-only, to tidy the docmem context messages. Cosmetic; noticed during message-list review of the docmem_focus work.
+The context message in src/chat.rs (node_blocks) renders empty-text nodes (e.g., bare root nodes, whose text is empty when created) as a metadata line followed by a blank line before the next block. Consider filtering empty-text nodes from the context message the way serialize does, or rendering them metadata-only, to tidy the docmem context messages. Cosmetic. Update the Context message rule in docs/ONTOLOGY.md and tests/R-68 if behavior changes.
 ----
 Priority:   25
 Status: ToDo
@@ -378,7 +232,7 @@ ID: focus-scope-xdr7
 Created: 2026-07-03T02:06:08Z
 Updated: 2026-07-03T02:06:08Z
 
-Docmem focus state (Docmem.focusByRoot) is global per docmem root, so a parent agent and its delegated child share focus — if the child focuses a subtree, the parent's next turn also sees only that subtree. Currently accepted as intentional (docmems are shared by design), but revisit whether focus should be scoped per chat/agent (e.g., key the registry by chatId+rootId) once delegation gets real use. Design decision, not a bug.
+Docmem focus state (FocusRegistry in src/focus.rs, keyed by root id and held in Memory beside the store) is shared by every agent the server runs. A chat run and a harness run may be active at once, so if the chat agent focuses a subtree of a docmem a worker is using (outside a read-set), the worker's next turn also sees only that subtree, and the reverse. Currently accepted as intentional (docmems are shared by design), but revisit whether focus should be scoped per chat (e.g., key the registry by chat id and root id) once chat and harness runs routinely overlap. Design decision, not a bug.
 ----
 Priority:   10
 Status: ToDo

@@ -532,7 +532,7 @@ replace that docmem's tree with its shipped content, in one transaction
 ```
 
 ### Transaction scope
-*Serves: Durable.* [D, unbuilt]
+*Serves: Durable.* [D]
 ```
 each rule above that writes runs in exactly one transaction and commits or rolls back as a whole
 no transaction stays open across a model call or a wait

@@ -4,91 +4,95 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Fai Helpers is a browser-based agent framework centered around **Docmem**, a hierarchical document memory system. LLM agents maintain structured memory, work through a task queue held in a docmem, and operate with explicit context management.
+Fai Helpers is an agent framework centered around **Docmem**, a hierarchical document memory system. LLM agents maintain structured memory, work through a task queue held in a docmem, and operate with explicit context management. It runs as a local single-user service: a Rust crate at the repository root (axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store, reqwest for OpenRouter) that serves a static vanilla-JS web UI from `web/`.
+
+## Running and Testing
+
+```bash
+cp .env.example .env     # set FAIHELPERS_DB (database file), FAIHELPERS_PORT, OPENROUTER_API_KEY
+cargo run --release      # or: just serve (foreground); just up / just down (background, output in .server.log)
+cargo test               # or: just cc-test
+just cc-ui-check         # headless-Chromium check of the five tabs
+```
+
+Run the binary from the repository root: it loads `.env` and serves `web/` relative to the working directory. Configuration has no defaults: a missing `FAIHELPERS_DB` or `FAIHELPERS_PORT` stops the process with an error naming it; a missing key only makes chat and harness starts fail. The server listens on 127.0.0.1 only and answers only requests whose Host (and, for `/ws`, Origin) is its own page.
+
+`just cc-ui-check` builds `examples/ui_fixture.rs` (the service with a scripted model and an in-memory database), serves it on port 8139, and runs `tests/ui/check.mjs` with Playwright in headless Chromium. It needs Node.js; exit code 2 means no browser could be launched.
 
 ## Specifications
 
-The design is the ontology doc set at the root, and it is the authoritative source for system behavior:
+The design is the ontology doc set in `docs/`, and it is the authoritative source for system behavior:
 
-- `docs/ONTOLOGY.md` — the implementation reference: purpose, entities, invariants, rules, interface, numbers
-- `docs/CRITERIA.md` — every rule as input and expected output rows, each owning a test directory
-- `docs/DECISIONS.md` — decisions, records and deliberately-left-out items
+- `docs/ONTOLOGY.md`: the implementation reference: purpose, entities, invariants, rules, interface, numbers
+- `docs/CRITERIA.md`: every rule as input and expected output rows, each owning a test directory
+- `docs/DECISIONS.md`: decisions, records and deliberately-left-out items
 
-When changing behavior, update ONTOLOGY and CRITERIA to the new current state. ONTOLOGY and CRITERIA describe the system as it is, without history or justification. Decisions, rationale and history go only in `docs/DECISIONS.md`: add an entry or a dated History line in the same change. Use the `ontology-spec` skill for the format.
-
-`browser/` is frozen. It is the browser implementation, kept as a record and not maintained. Its specs, architecture log and reviews live in `browser/docs/` and describe it only. Do not edit anything under `browser/` unless a task says to, and do not update `browser/docs/`.
+When changing behavior, update ONTOLOGY and CRITERIA to the new current state. ONTOLOGY and CRITERIA describe the system as it is, without history or justification. Decisions, rationale and history go only in `docs/DECISIONS.md`: add an entry or a dated History line in the same change. Use the `ontology-spec` skill for the format. Code comments and tests cite stable ids (`R-n`, `G-n`), never section numbers, and never a `D-n`.
 
 `docs/WHITEPAPER_NARRATIVE_COHERENCE_ENGINE.md` is the fiction-generation design the framework is built toward.
 
-## Legacy: browser implementation (frozen)
+## Layout
 
-Everything below describes the frozen browser version in `browser/`, not the current design.
+### src/ (the crate, library plus binary)
 
-### Running and Testing
+| Module | Holds |
+|---|---|
+| `main.rs` | The binary: configuration, open the store, launch the server, run until Ctrl-C |
+| `node.rs` | Node, Context, id generation, hash, token estimate, metadata line, order interpolation |
+| `store.rs` | The node store: one SQLite connection, one `nodes` table, every write rule; reports committed writes to an observer |
+| `traverse.rs` | Read-only tree rules: preorder walk, subtree nodes, serialize, structure, expand to length, root of node |
+| `search.rs` | Literal, wildcard and regex search through one regex engine |
+| `focus.rs` | The in-memory focus registry, beside the store |
+| `error.rs` | `StoreError` and the store's refusal texts |
+| `persist/` | TOML interchange (`toml.rs` the format, `mod.rs` the store side) and text import (`text.rs`) |
+| `seed.rs`, `seeds/` | Seed docmems (`root-prompt`) and reseed |
+| `pytool.rs` | The pytool grammar (the `peg` crate) and fenced-block extraction |
+| `commands.rs` | Every agent command in one table, the task and chat routers, the `last` reference |
+| `execute.rs` | Validate, then execute the calls of one response |
+| `prompts.rs` | The tool prompts sent as one system message |
+| `chat.rs` | The one chat test, chat sessions, message recording, the message list |
+| `model.rs`, `openrouter.rs` | The model-client trait, blame and retries; the OpenRouter client |
+| `agent_loop.rs` | One agent run: turn cycle, nudges, token limit, cancellation |
+| `task_state.rs` | State blocks, outcomes and the termination table (pure) |
+| `harness.rs` | Task selection, read-set, task message, one harness session |
+| `supervisor.rs` | Owns at most one started harness, the log ring, hand edits to tasks |
+| `clock.rs` | The time source; tests pin it |
+| `server/` | `config.rs` (.env and environment), `protocol.rs` (wire shapes), `dispatch.rs` (the interface command table), `chat_run.rs` (the user-facing chat), `mod.rs` (HTTP, `/ws`, events, clients) |
 
-The browser app is frozen. Pure browser ES modules, no build step or bundler. The app lives in `browser/` (`index.html`, `css/`, `js/`); the backlog and TOML fixtures stay at the repository root. Serve `browser/` over HTTP with `npx serve browser -l 8137` (or `just up`) and open `http://localhost:8137` (`file://` won't work — ES modules require HTTP). CDN dependencies: DuckDB WASM (dynamic import), gpt-tokenizer. Tests: open `js/bash/test_command_parser.html`, `js/pytool/test_pytool_parser.html`, `js/test_task_harness.html`, and `js/test_command_router.html` under the served root (files in `browser/js/`). No automated test suite.
+### web/ (static, no build step, ES modules)
 
-**Regenerate parsers** after editing `.pegjs` grammars:
-```
-npx peggy --format es -o browser/js/bash/command_parser.js browser/js/bash/command.pegjs
-npx peggy --format es -o browser/js/pytool/pytool_parser.js browser/js/pytool/pytool.pegjs
-```
+`index.html`, `css/index.css`, and `js/`: `index.js` (tabs), `client.js` (the one WebSocket: `call(cmd, args)`, `on(event)`, reconnect), `dom.js` and `message_bar.js` (shared helpers), and one module per tab: `chat.js`, `tasks_panel.js`, `view_panel.js`, `docmem_panel.js`, `persist_panel.js`. The client is thin: every action is one interface command from the ONTOLOGY command table, and it computes no orders, hashes, token counts, eligibility or state blocks.
 
-### Architecture
+### tests/
 
-#### Docmem (Core)
+- `tests/R-n/main.rs`: the tests of CRITERIA row R-n, one rule per directory. Cargo picks each up as its own integration test.
+- `tests/criteria_coverage/`: the coverage test. It fails when an `automated` row has no `tests/R-n/`, when a `tests/R-n/` belongs to a row that is missing or not `automated`, or when an Instrument cell is not one of the four forms.
+- `tests/common/`: shared setup: a pinned clock, fresh in-memory stores, trees built from a description, scripted model clients, and (`server.rs`) a launched server with a WebSocket client.
+- `tests/harness_run.rs`, `tests/server_ws.rs`: integration walkthroughs that touch many rules.
+- `tests/ui/check.mjs`: the browser check run by `just cc-ui-check`.
 
-Hierarchical tree stored in DuckDB WASM (in-memory, single shared connection). Each docmem is identified by its root node ID (`parentId = null`).
+No test may touch the network: model calls go through a scripted `ModelSource` or transport.
 
-**Key files:** `browser/js/docmem_tools/docmem.js` (Docmem class), `docmem_sqlite.js` (DB interface), `docmem_types.js` (Node class, hash, optimistic locking)
+## SQLite Patterns
 
-**Node fields:** `id`, `parentId`, `text`, `order`, `tokenCount`, `contextType`, `contextName`, `contextValue`, `readonly`, `hash`. Nodes are differentiated by context metadata, not explicit types. Ordering uses 20%-weighted decimal interpolation. Readonly nodes (imported files) cannot be modified — agents create sibling "note" nodes instead.
+- **One file, one connection, one writer.** `Store` owns the only `rusqlite::Connection`. The server shares it as `Arc<Mutex<Memory>>` (store plus focus registry). Hold the lock only between awaits, never across a model call or a sleep.
+- **Synchronous store, async server.** rusqlite blocks, so interface commands run on `tokio::task::spawn_blocking`.
+- **Transactions.** Every multi-node write (delete subtree, move, copy, add summary, renumber, import, reseed) runs in one `conn.transaction()` and commits or rolls back whole. The database is in WAL mode.
+- **Foreign keys are enforced, with no cascade.** `parent_id REFERENCES nodes(id)` with `PRAGMA foreign_keys = ON`: delete descendants first (`delete_subtree`), insert parents before children.
+- **Compare-and-swap updates.** An update is `UPDATE ... WHERE id = ? AND hash = ? RETURNING id`; no row back is an optimistic-lock error.
+- **Column names.** SQL and Rust both use `parent_id`, `order_value`, `token_count`, `created_at`, `updated_at`, `context_type`, `context_name`, `context_value`. Nodes go over the wire with the same snake_case keys (with `order` for `order_value`); only the agent command `docmem_get_all_roots` prints camelCase JSON.
+- **Change reporting.** The store reports each committed write to its observer, which becomes a `docmem_changed` or `roots_changed` event. Observers are called while the store is held, so they only send into a channel.
 
-#### Agent System & Chat Flow
+## Common Pitfalls
 
-Each agent is identified by its chat docmem root ID. The agent loop is specified in `browser/docs/SPEC_DELEGATE.md`; task orchestration in `browser/docs/TASK_DELEGATION_SPEC.md`.
+1. **Readonly nodes**: content and context updates fail on readonly nodes (imported text); create note nodes as siblings instead.
+2. **Optimistic locking**: `OptimisticLock` if the node changed since it was read; re-read and retry.
+3. **Hash formula**: `parent_id|context_type|context_name|context_value|text|order_value`, not readonly or the timestamps. Moving or renumbering a node changes its hash.
+4. **Order precision**: when an insert gap runs out, the parent's children are renumbered in the same transaction, which gives every sibling a new hash.
+5. **No second writer**: do not open the database file with another writing connection while the service runs.
+6. **Run from the repository root**: `web/` and `.env` are found relative to the working directory.
+7. **The coverage test**: making a CRITERIA row `automated` needs a `tests/R-n/main.rs`, and a new `tests/R-n/` needs an `automated` row.
 
-**Execution flow:** User input → `chat.js:sendMessage()` → `AgentLoop.run()` → `DocmemChat.buildMessageList()` (constructs messages from docmem tree) → `OpenRouterAPI.chat()` (OpenRouter.ai, OpenAI-compatible protocol) → extract `` ```pytool `` blocks → `parsePytool()` → `command_router.js` dispatches to `DocmemCommands` or `SystemCommands`. Loop iterates until no more tool calls, or `suspend()`/`finish()` is called.
+## The browser implementation (frozen)
 
-**Task harness:** `browser/js/task_harness.js` (`TaskHarness`) is bound to one task docmem, selects the next task node in preorder, runs an AgentLoop on it with a scoped read-set (`DocmemChat` `readSet`/`lensId` options), and writes the `{key=value}` state block at the start of the task text. `suspend()` and `finish(summary)` end a run; `finish` folds the task under a summary node. Driven by the Tasks tab (`browser/js/tasks_panel.js`).
-
-#### Command Parsers
-
-Two PEG-based parsers (bash-style and Python-style tool calls):
-- `browser/js/bash/command.pegjs` → `command_parser.js` (generated — do not edit)
-- `browser/js/pytool/pytool.pegjs` → `pytool_parser.js` (generated — do not edit)
-- **Regenerate with Peggy** when modifying `.pegjs` grammars
-
-**Command handlers:** `browser/js/docmem_tools/docmem_commands.js`, `browser/js/system_tools/system_commands.js`
-
-#### Persistence
-
-- **TOML** (`browser/js/persist/toml.js`) — Full docmem state export/import (nodes default `readonly = 0`)
-- **Line/Paragraph import** (`browser/js/persist/line.js`, `paragraph.js`) — Text file import as readonly sibling nodes
-- **Autosave** (`browser/js/persist/autosave.js`) — After each task-harness run, every docmem is snapshotted to IndexedDB; Restore autosave on the Persist tab loads the last session's snapshot
-
-Database is in-memory only — data lost on reload unless saved to TOML or restored from the autosave.
-
-#### UI
-
-Five tabs: Chat (OpenRouter API + command parsing), Tasks (task harness, `browser/js/tasks_panel.js`), View (read-only exploration), Docmem (tree CRUD), Persist (save/load/import). Tab plumbing lives in `browser/js/index.js`.
-
-### DuckDB WASM Patterns
-
-Critical differences from SQLite:
-
-- **No CASCADE deletes** — Manual recursive deletion via `deleteDescendantsBottomUp`
-- **No `getRowsModified()`** — Use `RETURNING id` clause instead
-- **Arrow results** — Convert with `result.toArray().map(row => row.toJSON())`
-- **Parameters** — Spread args: `stmt.query(...params)`, not an array
-- **All async** — Every Docmem method returns a Promise
-- **Column name mapping** — SQL: `parent_id`, `order_value`, `token_count`, `context_type`, `context_name`, `context_value`; JS: camelCase (`parentId`, `order`, `tokenCount`, etc.)
-
-### Common Pitfalls
-
-1. **Never edit generated parsers** — `command_parser.js` and `pytool_parser.js` are generated from `.pegjs` via Peggy
-2. **Readonly nodes** — Updates fail on readonly nodes; create note nodes as siblings instead
-3. **Optimistic locking** — `OptimisticLockError` if node was concurrently modified
-4. **Hash formula** — Must include: `parent_id|context_type|context_name|context_value|text|order` (NOT readonly)
-5. **Order precision** — Repeated insertions eventually exhaust floating-point precision
-6. **No persistence** — In-memory only; save to TOML before closing browser. Only task-harness runs autosave (IndexedDB, restored from the Persist tab)
+`browser/` is the first implementation: a static browser app with an in-memory DuckDB WASM store. It is kept as a reference and not maintained. Its specs, architecture log and reviews live in `browser/docs/` and describe it only. Do not edit anything under `browser/` unless a task says to. `just browser-up` serves it at http://localhost:8138 and `just browser-down` stops it.

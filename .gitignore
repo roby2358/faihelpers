@@ -78,6 +78,7 @@ pjpd/bak
 
 # Local dev server
 .server.pid
+.browser.pid
 toml/*
 !toml/house-style.toml
 

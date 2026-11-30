@@ -1,52 +1,82 @@
-# Fai Helpers — static browser app in browser/, served over HTTP (ES modules need HTTP, not file://)
+# Fai Helpers — a local Rust service (src/) that serves the web UI in web/; browser/ is the frozen earlier app
 #
 # Uses normal (non-shebang) recipes so `just` doesn't write an executable temp
 # file — shebang recipes fail with "Permission denied" on WSL / NTFS mounts.
 
 set shell := ["bash", "-cu"]
 
-port := "8137"
 ui_port := "8139"
+browser_port := "8138"
 pidfile := ".server.pid"
+logfile := ".server.log"
+browser_pidfile := ".browser.pid"
 
 # List available recipes
 default:
     @just --list
 
-# Start a local HTTP server (npx serve) in the background; killed as a process group on `down`
+# Build the service and start it in the background (reads .env); output goes to .server.log
 up:
     @if [ -f "{{pidfile}}" ] && kill -0 "$(cat {{pidfile}})" 2>/dev/null; then \
-        echo "Server already running (pid $(cat {{pidfile}})) at http://localhost:{{port}}"; \
+        echo "Service already running (pid $(cat {{pidfile}}))"; \
     else \
-        setsid nohup npx serve browser -l {{port}} >/dev/null 2>&1 & \
-        echo $! > "{{pidfile}}"; \
-        echo "Serving http://localhost:{{port}} (pid $(cat {{pidfile}}))"; \
+        cargo build --release && \
+        { setsid nohup target/release/faihelpers >{{logfile}} 2>&1 & echo $! > "{{pidfile}}"; } && \
+        sleep 1 && \
+        if kill -0 "$(cat {{pidfile}})" 2>/dev/null; then \
+            echo "Service started (pid $(cat {{pidfile}})): $(grep -o 'http://[^ ]*' {{logfile}} || echo 'see {{logfile}}')"; \
+        else \
+            echo "Service exited at start:"; cat {{logfile}}; rm -f "{{pidfile}}"; exit 1; \
+        fi; \
     fi
 
-# Stop the local HTTP server
+# Stop the service started by up
 down:
     @if [ ! -f "{{pidfile}}" ]; then \
-        echo "No server pidfile found; nothing to stop."; \
+        echo "No service pidfile found; nothing to stop."; \
     else \
         pid="$(cat {{pidfile}})"; \
         if kill -- -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null; then \
-            echo "Stopped server (pid $pid)"; \
+            echo "Stopped service (pid $pid)"; \
         else \
             echo "No running process for pid $pid"; \
         fi; \
         rm -f "{{pidfile}}"; \
     fi
 
-# Run the service (reads FAIHELPERS_DB, FAIHELPERS_PORT and OPENROUTER_API_KEY from .env)
+# Run the service in the foreground (reads FAIHELPERS_DB, FAIHELPERS_PORT and OPENROUTER_API_KEY from .env)
 serve:
     cargo run --release
+
+# Serve the frozen browser implementation in browser/ (npx serve) in the background
+browser-up:
+    @if [ -f "{{browser_pidfile}}" ] && kill -0 "$(cat {{browser_pidfile}})" 2>/dev/null; then \
+        echo "Browser app already served (pid $(cat {{browser_pidfile}})) at http://localhost:{{browser_port}}"; \
+    else \
+        setsid nohup npx serve browser -l {{browser_port}} >/dev/null 2>&1 & \
+        echo $! > "{{browser_pidfile}}"; \
+        echo "Serving browser/ at http://localhost:{{browser_port}} (pid $(cat {{browser_pidfile}}))"; \
+    fi
+
+# Stop serving the frozen browser implementation
+browser-down:
+    @if [ ! -f "{{browser_pidfile}}" ]; then \
+        echo "No browser pidfile found; nothing to stop."; \
+    else \
+        pid="$(cat {{browser_pidfile}})"; \
+        if kill -- -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null; then \
+            echo "Stopped browser server (pid $pid)"; \
+        else \
+            echo "No running process for pid $pid"; \
+        fi; \
+        rm -f "{{browser_pidfile}}"; \
+    fi
 
 # Run the Rust test suite
 cc-test:
     cargo test
 
-# Browser check of the five tabs: builds the ui_fixture example (scripted model,
-# in-memory database), serves it on ui_port, runs tests/ui/check.mjs in headless Chromium, stops it
+# Check the five tabs in headless Chromium against the ui_fixture example (scripted model, in-memory database)
 cc-ui-check:
     cargo build --example ui_fixture
     cd tests/ui && npm install --silent --no-audit --no-fund

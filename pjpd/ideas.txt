@@ -3,9 +3,9 @@ ID: standing-72ye
 Created: 2026-11-30T00:41:33Z
 Updated: 2026-11-30T01:34:18Z
 
-Standing passes: keep the task harness working when the queue empties. Today an empty queue stops the harness (browser/js/task_harness.js selectionLoop logs "no eligible task; stopped"). Standing passes were the stated reason the idle state was dropped on 2026-09-14, but none exist. The token budget added on 2026-11-30 now provides a brake, which makes an endless loop safe to build.
+Standing passes: keep the task harness working when the queue empties. Today an empty queue stops the harness (the session loop in src/harness.rs logs "no eligible task; stopped"). Standing passes were the stated reason the idle state was dropped on 2026-09-14, but none exist. The token budget added on 2026-11-30 now provides a brake, which makes an endless loop safe to build.
 
-Proposed design: a standing pass is a template node under the task root with context_type "standing", the lens in context_name, and the instruction as its text. The harness never runs a template directly and selection skips it. When no task is eligible and at least one template exists, the harness appends one queued task per template (same lens, same instruction) as the last children of the task root and carries on selecting. The user steers by adding, editing or deleting templates during a run; the Tasks panel needs a control to add one and should show templates distinctly from tasks.
+Proposed design: a standing pass is a template node under the task root with context_type "standing", the lens in context_name, and the instruction as its text. The harness never runs a template directly and selection skips it. When no task is eligible and at least one template exists, the harness appends one queued task per template (same lens, same instruction) as the last children of the task root and carries on selecting. The user steers by adding, editing or deleting templates during a run; the Tasks tab (web/js/tasks_panel.js) needs a control to add one, backed by an interface command, and should show templates distinctly from tasks.
 
 Open decisions before this becomes a task:
 1. Round shape: enqueue every template each time the queue empties (recommended), or one template at a time in rotation.
@@ -19,14 +19,14 @@ ID: requeue-fold-ucm6
 Created: 2026-11-30T00:41:26Z
 Updated: 2026-11-30T00:41:26Z
 
-Failed tasks cannot be requeued from the Tasks panel. The requeue button (browser/js/tasks_panel.js setStatus) writes status=queued on the task node, but a failed task sits beneath a summary node with context_value failed, and the harness walk never descends into summaries, so the task is never selected. Recovery today means moving the node out from under the summary by hand on the Docmem tab. Requeue on a folded task should unfold it (lift the task back to the summary's position and delete the summary) or the panel should offer a separate retry control on failed summary rows.
+Failed tasks cannot be requeued from the Tasks tab. The requeue control (web/js/tasks_panel.js, the tasks.requeue command, requeue_task in src/supervisor.rs) writes status=queued on the task node, but a failed task sits beneath a summary node with context_value failed, and task selection never descends into summaries, so the task is never selected. Recovery today means moving the node out from under the summary by hand on the Docmem tab. Requeue on a folded task should unfold it (lift the task back to the summary's position and delete the summary) or the Tasks tab should offer a separate retry control on failed summary rows.
 ----
 Score:   55
 ID: blk-clobber-urkk
 Created: 2026-11-30T00:41:33Z
 Updated: 2026-11-30T00:41:33Z
 
-A worker can stop the harness loop by overwriting its own task text. If a worker calls docmem_update_content on its task node without the {key=value} state block and the run then ends any way other than finish, applyTermination calls counter(state, "failures"), which throws "state block missing failures"; terminate rejects, the selection loop exits with "harness error", and the harness stops. The harness should keep its ledger where a worker text edit cannot remove it (see moving status and ledger out of the text) or restore the keys it wrote at run start when they are missing at termination.
+(Done) A worker can stop the harness loop by overwriting its own task text. If a worker calls docmem_update_content on its task node without the {key=value} state block and the run then ends any way other than finish, applyTermination calls counter(state, "failures"), which throws "state block missing failures"; terminate rejects, the selection loop exits with "harness error", and the harness stops. The harness should keep its ledger where a worker text edit cannot remove it (see moving status and ledger out of the text) or restore the keys it wrote at run start when they are missing at termination.
 ----
 Score:   40
 ID: wait-state-ciqg
@@ -40,7 +40,7 @@ ID: cache-place-baza
 Created: 2026-11-30T02:58:15Z
 Updated: 2026-11-30T02:58:15Z
 
-Check whether the prompt-cache markers do anything. browser/js/docmem_chat.js sets cache_control as a top-level property on the root prompt, lens and tool-prompt system messages. In the OpenAI-compatible chat format, cache_control belongs on a content part inside a message whose content is an array, so the top-level property may be ignored by OpenRouter and its providers. Unverified: confirm against OpenRouter documentation or by comparing cached-token counts in the usage of two identical consecutive requests, then either move the marker onto a content part or remove it.
+Check whether the prompt-cache markers do anything. src/chat.rs sets cache_control as a top-level property on the root prompt, lens and tool-prompt system messages. In the OpenAI-compatible chat format, cache_control belongs on a content part inside a message whose content is an array, so the top-level property may be ignored by OpenRouter and its providers. Unverified: confirm against OpenRouter documentation or by comparing cached-token counts in the usage of two identical consecutive requests, then either move the marker onto a content part or remove it, updating the Message list rule in docs/ONTOLOGY.md and the fixtures under tests/R-67.
 ----
 Score:   85
 ID: api-burn-diqg

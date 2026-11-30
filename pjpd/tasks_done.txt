@@ -284,6 +284,22 @@ Updated: 2026-09-14T04:55:48Z
 
 Allow adding tasks to the task docmem while the task harness is running. Add a text box and "Add task" button to the Tasks tab (js/tasks_panel.js) that appends a new task node (context_type "task", text starting with {status=queued}) as the last child of the task root, without stopping the run. Do not disable the control while running. This is safe: the harness (js/task_harness.js) only writes the running task's own node, and a node's hash does not cover siblings, so appending cannot raise OptimisticLockError on the running task; the harness selects the next task at the start of each run so the new task is picked up naturally. The running agent will see the new node in its context on its next turn; the System.task prompt already tells it queued tasks run in order after it and not to recreate them, so no prompt change is needed. If a lock error does occur on the add itself, show it in the panel and let the user retry. Update docs/TASK_DELEGATION_SPEC.md to state that tasks may be appended during a run.
 ----
+Priority:   86
+Status: Done
+ID: svc-cutover-68hg
+Created: 2026-11-30T02:04:09Z
+Updated: 2026-11-30T07:04:45Z
+
+Make the Rust service the documented way to run the project and re-point the backlog at it.
+
+Goal: a newcomer reading README and CLAUDE.md runs the service, and no open task still tells an agent to edit the frozen browser code.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+Rewrite README.md and CLAUDE.md for the service: how to build and run (cargo, the justfile recipes, copying .env.example to .env and setting FAIHELPERS_DB, FAIHELPERS_PORT and OPENROUTER_API_KEY), the module layout of src/ and web/, the test layout (tests/R-n and the coverage test), the SQLite patterns that replace the DuckDB WASM section, and updated pitfalls (the no-persistence pitfall goes away). Keep one short section pointing at browser/ as the frozen earlier implementation with just recipes browser-up and browser-down that serve it; the plain up and down recipes run and stop the service. Go through every open record in pjpd/tasks.txt and pjpd/ideas.txt: rewrite each so its file paths and steps target the Rust service and web/ instead of browser/js, keeping its goal and priority; mark as done with a note in the report any that the port already delivered (for example persistence across reloads, a database management view if present); list in the report any whose design no longer makes sense for the user to rule on, without deleting them. Add a DECISIONS Record for the cutover. Run a teleology pass over ONTOLOGY (does each rule still serve its stated goal after the port) and report findings without changing design.
+
+Done when: following README from a clean checkout builds, starts the service and loads the UI; grep for "browser/js" over pjpd/tasks.txt and pjpd/ideas.txt finds nothing in open records; cargo test and the coverage test pass; the report lists rewritten, closed and questionable backlog records.
+----
 Priority:   85
 Status: Done
 ID: add-feedback-p7ev
@@ -299,6 +315,16 @@ Created: 2026-07-03T01:55:40Z
 Updated: 2026-07-03T01:55:40Z
 
 Integrate LLM API calls for generating summaries and processing content. Implement round-trip communication where the LLM can read from docmem (via serialization/expansion), generate responses or summaries, and write results back to docmem nodes. This enables the LLM to work with the hierarchical memory structure bidirectionally.
+----
+Priority:   75
+Status: Done
+ID: persist-bzb3
+Created: 2026-07-03T01:55:47Z
+Updated: 2026-11-30T07:01:31Z
+
+Delivered by the Rust service port; close this record. Docmem data now survives page reloads and restarts: every node lives in the one SQLite database file named by FAIHELPERS_DB, written as each operation commits, so no snapshot or restore step is needed.
+
+Original goal: persistence for the docmem database so that docmem data survives page reloads and browser sessions.
 ----
 Priority:   70
 Status: Done
@@ -404,6 +430,16 @@ Updated: 2026-07-03T01:55:40Z
 
 Add hash property to track document state for optimistic locking to detect concurrent modifications
 ----
+Priority:   55
+Status: Done
+ID: docmem-tests-6h9i
+Created: 2026-07-03T02:05:54Z
+Updated: 2026-11-30T07:01:31Z
+
+Delivered by the Rust service port; close this record. The docmem core invariants have automated tests run by cargo test: the hash formula in tests/R-4, order interpolation in tests/R-20 and renumbering in tests/R-44, optimistic locking in tests/R-23, expand to length (no orphaned node, accurate total) in tests/R-34, and the focus registry (set, clear, fallback on a deleted node) in tests/R-37.
+
+Original goal: automated coverage for the docmem core invariants (hash formula, order interpolation, optimistic locking, expand to length, focus registry) so they no longer regress silently.
+----
 Priority:   50
 Status: Done
 ID: py-parse-r2be
@@ -422,6 +458,40 @@ Add a "sensory" docmem to the chat context: ambient situational information such
 ----
 Priority:   45
 Status: Done
+ID: toml-colon-r7wi
+Created: 2026-11-30T02:58:15Z
+Updated: 2026-11-30T07:02:05Z
+
+Fix TOML import in the browser app for context values that contain a colon.
+
+Goal: a task docmem or chat docmem saved to TOML loads back. Today parseContext in browser/js/persist/toml.js splits the context string on every colon and returns three nulls unless there are exactly three parts; the Node constructor then throws "contextType, contextName, and contextValue are required". Task docmem roots and chat roots hold an ISO timestamp in context_value, so they cannot be imported, and Restore autosave on the Persist tab fails for them.
+
+Design: parseContext splits on the first two colons only; everything after the second colon is the context value. A string with fewer than two colons stays an error. formatContext is unchanged.
+
+Done when: a test case shows parseContext("task_list:tasks:2026-09-13T23:35:40.026Z") returns type task_list, name tasks and the full timestamp as value; a task docmem with one task saved from the Persist tab loads back through Load .toml; Restore autosave restores a task docmem.
+----
+Priority:   45
+Status: Done
+ID: cmd-registry-9tp8
+Created: 2026-09-14T08:16:38Z
+Updated: 2026-11-30T07:01:31Z
+
+Delivered by the Rust service port; close this record. The agent commands are one table, COMMANDS in src/commands.rs: each entry holds the name, the node-id argument positions where "last" resolves, the required argument count, the usage string and the handler; the known-command set and dispatch are derived from it, and suspend and finish are the routers' terminator tables. There is no active-docmem notion left to record. Whether a command places a node is still told by its handler's result (CommandResult::placing) rather than a table field.
+
+Original goal: collapse the per-command facts scattered across the router into one command registry, so adding a command is one edit.
+----
+Priority:   45
+Status: Done
+ID: focus-home-g5h7
+Created: 2026-09-14T08:43:19Z
+Updated: 2026-11-30T07:01:31Z
+
+Delivered by the Rust service port; close this record. The focus registry is its own module, src/focus.rs (FocusRegistry: set, get, clear keyed by root id), beside the store rather than part of it; Memory holds the store and the registry together, the message list (src/chat.rs) reads it, and the docmem_focus command writes it. ONTOLOGY lists it as its own entity, in memory only, and tests/R-37 covers set, clear and the fallback when the focused node is deleted.
+
+Original goal: move the focus registry out of the docmem store and beside the context serializer.
+----
+Priority:   45
+Status: Done
 ID: task-model-nd63
 Created: 2026-09-07T00:34:01Z
 Updated: 2026-09-12T07:42:11Z
@@ -430,11 +500,101 @@ Allow a per-task model override so cheap models draft and stronger models run ed
 ----
 Priority:   40
 Status: Done
+ID: toml-space-v6kk
+Created: 2026-11-30T02:58:15Z
+Updated: 2026-11-30T07:02:05Z
+
+Preserve leading and trailing whitespace of node content through TOML export and import in the browser app.
+
+Goal: content round-trips exactly. Today unescapeMultilineString in browser/js/persist/toml.js trims the value, so content that begins or ends with spaces or blank lines comes back shortened.
+
+Design: remove the trim from unescapeMultilineString. escapeValue writes a newline after the opening triple quote and before the closing one; the parser strips exactly those two newlines and nothing else. Content whose only special feature is leading or trailing whitespace is written in the triple-quoted form so the plain-quoted path needs no change.
+
+Done when: a round-trip test over contents "  two leading spaces", "trailing newline\n", "\n\nleading blank lines" and a paragraph ending in a double quote returns each string unchanged.
+----
+Priority:   40
+Status: Done
+ID: import-ro-8a3e
+Created: 2026-11-30T02:58:15Z
+Updated: 2026-11-30T07:02:05Z
+
+Mark nodes created by text-file upload as readonly in the browser app.
+
+Goal: imported source text cannot be edited, as the docmem design states (agents write beside readonly nodes, not over them). Today browser/js/persist/line.js and browser/js/persist/paragraph.js pass readonly 0 to createAndInsertNode.
+
+Design: both importers pass readonly 1 for every node they create. The root they create stays writable.
+
+Done when: after uploading a text file by lines and another by paragraphs, docmem_update_content on an imported node fails with "Cannot update readonly node", and the Docmem tab shows the nodes as readonly.
+----
+Priority:   40
+Status: Done
+ID: toml-block-dzjq
+Created: 2026-11-30T03:07:57Z
+Updated: 2026-11-30T07:02:05Z
+
+Make multi-line content survive TOML import in the browser app when its lines look like TOML syntax.
+
+Goal: any text exported to TOML imports back unchanged. Today parseToml in browser/js/persist/toml.js tests each line for blank, comment (#) and section header ([...]) before it checks whether a triple-quoted content block has just opened, and parseMultilineString ends a block at any line whose trimmed text ends in three double quotes. So content whose first line starts with # loses that line, content whose first line looks like [x] starts a new section, leading blank lines vanish, and content with three double quotes at a line end is cut short. A context value containing a double quote or backslash is exported as a triple-quoted block that the importer cannot read at all.
+
+Design: in parseToml, check state.inMultilineString first, before the blank, comment and section tests. In parseMultilineString, close the block only on a line that is exactly three double quotes, and unescape backslash-triple-quote inside. In serializeSection, write the context with a one-line double-quoted form that escapes backslash and double quote, never the triple-quoted form.
+
+Done when: a round-trip test page case passes for contents "# Title\nbody", "[x]\nbody", "\n\nafter blanks", a content with three double quotes at the end of its first line, and a node whose context value contains a double quote.
+----
+Priority:   40
+Status: Done
+ID: copy-loop-dni7
+Created: 2026-11-30T03:07:57Z
+Updated: 2026-11-30T07:02:05Z
+
+Stop docmem_copy_node from running forever when the target is inside the copied subtree, in the browser app.
+
+Goal: copying a node under itself, under one of its descendants, or beside one of its own children finishes and copies the subtree as it stood. Today copyNodeRecursive in browser/js/docmem_tools/docmem.js inserts each copy and then reads the source's children, so a copy placed inside its own source is picked up as a child to copy, without end. (Found by reading the code; not yet reproduced.)
+
+Design: read the whole source subtree (ids, fields, child order) into memory before inserting anything, then insert the copy from that snapshot.
+
+Done when: browser/js/test_command_router.html has a case where docmem_copy_node("append-child", X, X) on a node X with two children returns, X then has three children, and the new child has exactly two children.
+----
+Priority:   40
+Status: Done
 ID: doc-cmds-3s3a
 Created: 2026-07-03T01:55:40Z
 Updated: 2026-07-03T01:55:40Z
 
 Enable document creation and editing through parsed command interface. Allow models to create new docmem documents and modify existing ones using structured commands. Implement command handlers that translate parsed commands into docmem operations like creating nodes, updating content, organizing structure, and managing document hierarchy.
+----
+Priority:   35
+Status: Done
+ID: create-empty-88g9
+Created: 2026-11-30T02:58:15Z
+Updated: 2026-11-30T07:02:05Z
+
+Refuse an empty root id in docmem_create in the browser app.
+
+Goal: no docmem can have the empty string as its root id. Today DocmemCommands.create in browser/js/docmem_tools/docmem_commands.js validates the id with empty allowed, so docmem_create("") creates such a root.
+
+Design: create() validates the root id as 1 to 24 characters after trimming and fails with "docmem_create requires root-id to be a string of length 1 to 24" otherwise.
+
+Done when: browser/js/test_command_router.html has a case showing docmem_create("") and docmem_create("   ") fail with that message and create no root.
+----
+Priority:   30
+Status: Done
+ID: db-mgmt-fayc
+Created: 2026-11-30T07:01:31Z
+Updated: 2026-11-30T07:01:31Z
+
+Delivered by the Rust service port; close this record. The web UI manages the docmems in the database: the roots bar on the View, Docmem and Persist tabs lists every docmem; the Docmem tab shows each node's fields; the Persist tab removes a docmem, saves one or dumps all to TOML, and reseeds a seed docmem. Maintenance beyond that (vacuuming the file, clearing old chat docmems) is not built; clearing old chats belongs with the chat retention policy.
+
+Original goal: database management functions for docmem instances: list, clear or delete, view metadata, and maintenance.
+----
+Priority:   30
+Status: Done
+ID: download-3ck4
+Created: 2026-11-30T07:01:31Z
+Updated: 2026-11-30T07:01:31Z
+
+Delivered by the Rust service port; close this record. The Persist tab's Save .toml downloads the selected docmem in the TOML interchange format (every node with its content, context, readonly flag and place in the tree), Dump all downloads every docmem in one file, and Load .toml reads either back.
+
+Original goal: a download button that exports a serialized docmem with its full hierarchical structure.
 ----
 Priority:    0
 Status: Done

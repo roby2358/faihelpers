@@ -51,6 +51,7 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-11-30 — built in part: the store opens in WAL mode and create node, with any renumbering it needs, is one transaction; the multi-row rules are not built.
   - 2026-11-30 — built for the tree operations: delete subtree, move, copy and add summary each run in one rusqlite transaction, and a failure forced partway leaves every row as it was. TOML import and reseed are not built.
   - 2026-11-30 — built for TOML import, reseed and text import: each runs in one transaction, and an import or reseed forced to fail partway leaves the replaced docmem in place.
+  - 2026-11-30 — built: every multi-node write in `src/store.rs` and `src/persist/` is one transaction, so the rule is fully built. Forced-failure tests show the all-or-nothing outcome; no test reads from a second connection while a write runs, so R-43's between-states property is still not covered.
 
 ### D-6 Optimistic locking is kept — *Decided*
 - **Alternatives:** keep the hash but stop comparing it; drop the hash.
@@ -600,6 +601,9 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-11-30 — proposed and built (R-135), with a hand-written Debug for the configuration so the key stays out of debug output.
 
 ## Records
+
+### 2026-11-30 — The Rust service is the documented way to run the project
+`README.md` and `CLAUDE.md` now describe the service: building with cargo, copying `.env.example` to `.env` and setting `FAIHELPERS_DB`, `FAIHELPERS_PORT` and `OPENROUTER_API_KEY`, the module layout of `src/` and `web/`, the `tests/R-n` layout with the coverage test, SQLite patterns in place of the DuckDB WASM notes, and pitfalls without the no-persistence one. The justfile's `up` and `down` now build, start and stop the service in the background; the frozen browser app moved to `browser-up` and `browser-down` on its own port. Open backlog records were rewritten to name `src/`, `web/` and `tests/R-n` instead of the browser code, and the ones the port already delivered (persistence across reloads, the docmem invariant tests, the command table, the focus registry module, TOML download, docmem management) now say so; the six browser-bug records (TOML colon, whitespace, block and import fixes, copy into itself, empty root id) were marked done because the Rust crate already behaves as they ask (R-28, R-38, R-39, R-40, R-64). No rule, criterion or number changed.
 
 ### 2026-11-30 — The service binary: server, WebSocket interface and chat run
 `src/server/` (configuration, wire shapes, the command table, the chat run, the event forwarder and the client hub) and a thin `src/main.rs` cover R-52 to R-55, R-84 to R-130, R-132, R-133 and R-134; `tests/server_ws.rs` drives one command of each group through a real socket. The store now reports every committed write to an observer (`store::Change`), which replaced the harness's own tree-changed report; the agent loop gained an `on_turn` hook for recorded messages and model requests; the supervisor exposes its model source so chat runs use the same one. Every callback only sends into one channel, and one task broadcasts in order. Commands run on the blocking pool because rusqlite is synchronous.
