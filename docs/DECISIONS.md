@@ -482,9 +482,10 @@ What was decided, why, and what changed when. This is the only document that loo
 ### D-54 The web UI is static vanilla JavaScript — *Decided*
 - **Alternatives:** server-rendered fragments; a framework with a build step.
 - **Why:** reuses the look and panel code of the browser version with no build step.
-- **Evidence:** none.
+- **Evidence:** `just cc-ui-check` → the Chat and Tasks tabs pass in headless Chromium against the `ui_fixture` example with no console errors.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built in part: the page shell, the WebSocket client module (`web/js/client.js`, reconnecting with backoff and refetching on each connect), and the Chat and Tasks tabs; the View, Docmem and Persist tabs are not built yet. The Thin client rule is built and checked by reading `web/` (R-56); the Chat tab refetches on roots_changed so a second window follows a chat started in the first (U-6, manual). The browser check uses a separate example binary with a scripted model, so the production binary has no test switch.
 
 ### D-55 Configuration comes from `.env` — *Decided*
 - **Alternatives:** command-line flags.

@@ -2,6 +2,8 @@
 
 How we know the system is correct. Each row has an ID that never changes or gets reused. The **Instrument** column is the row's status and is one of: `automated`, `manual — <what a human checks>`, `not yet covered`, `retired`.
 
+An `automated` U-row is covered by the browser check `tests/ui/check.mjs`, run by `just cc-ui-check` (headless Chromium against the `ui_fixture` example, whose scripted model never touches the network); it is not part of `cargo test`.
+
 Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo runs as one integration test. A coverage test fails when an `automated` row has no such directory, when a directory exists for a row that is missing or not `automated`, or when an Instrument cell is not one of the four forms.
 
 ## R — Rules
@@ -148,12 +150,12 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 
 | ID | Criterion | Instrument |
 |---|---|---|
-| U-1 | Chat tab: pick a model, start a chat, send a message, see user and assistant turns appear console-style, see the status line change while working, see a retry notice during a wait, stop a run in progress. | not yet covered |
-| U-2 | Tasks tab: create and select a task docmem, start with a model and budget, watch tasks go running then fold, add a task during the run, see the log and the tokens spent, stop; edit, move, requeue and delete while stopped. | not yet covered |
+| U-1 | Chat tab: pick a model, start a chat, send a message, see user and assistant turns appear console-style, see the status line change while working, see a retry notice during a wait, stop a run in progress. | automated |
+| U-2 | Tasks tab: create and select a task docmem, start with a model and budget, watch tasks go running then fold, add a task during the run, see the log and the tokens spent, stop; edit, move, requeue and delete while stopped. | manual — with a real model: add a task while a run is going and see it run later; press Stop and see the status go to stopped; while started, see edit, move, requeue and delete refused on the message bar; once stopped, edit a task's text, move it up and down, requeue a folded task and delete one, the tree redrawing after each |
 | U-3 | View tab: pick a docmem, expand it to a token count, see structure and serialized text. | not yet covered |
 | U-4 | Docmem tab: browse the tree, find a node by id, create, edit content and context, delete, move, copy and summarize nodes, with the tree updating after each. | not yet covered |
 | U-5 | Persist tab: export one docmem and all docmems, load a TOML file, upload a text file by lines and by paragraphs, remove a docmem, reseed a seed docmem. | not yet covered |
-| U-6 | A second browser window shows every change made in the first without a reload. | not yet covered |
+| U-6 | A second browser window shows every change made in the first without a reload. | manual — open the page in two windows: in one, start a chat and send a message, create a task docmem, add tasks and start the harness; the other shows the chat and its turns, the new docmem, the tree changes, the status and the log with no reload (the Chat and Tasks tabs only; the other tabs are not built) |
 
 ## X — Experience
 
@@ -166,10 +168,13 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 
 ## Status
 
-2026-11-30. The Rust crate has its node store, with every docmem tree operation; the agent command layer: the pytool parser, block extraction, validate-then-execute over a response, the task and chat routers with every agent command, and the tool prompts; persistence: TOML export and import, text import, seeding and reseed; and one agent run: the OpenRouter client with its retries, chat session creation, the message list, and the agent loop with its nudges, token limit and cancellation; and the task harness: state blocks, task selection, task runs with their read-sets, the termination table with folding and ledger restore, the stale-running reset, the session budget, start and stop under a supervisor that holds at most one started harness, and the hand edits to tasks; and the service binary: configuration from the environment and `.env`, the WebSocket interface with every command and event, the user-facing chat run beside the harness, and the static files of `web/` at `/` (a placeholder page until the UI is built). Those rows and the tree, harness and server invariants are automated. R-43 and every U and X row are not yet covered, and R-56 is manual only.
+2026-11-30. The Rust crate has its node store, with every docmem tree operation; the agent command layer: the pytool parser, block extraction, validate-then-execute over a response, the task and chat routers with every agent command, and the tool prompts; persistence: TOML export and import, text import, seeding and reseed; and one agent run: the OpenRouter client with its retries, chat session creation, the message list, and the agent loop with its nudges, token limit and cancellation; and the task harness: state blocks, task selection, task runs with their read-sets, the termination table with folding and ledger restore, the stale-running reset, the session budget, start and stop under a supervisor that holds at most one started harness, and the hand edits to tasks; and the service binary: configuration from the environment and `.env`, the WebSocket interface with every command and event, the user-facing chat run beside the harness, and the static files of `web/` at `/`; and the web UI shell with its WebSocket client and the Chat and Tasks tabs. Those rows and the tree, harness and server invariants are automated, U-1 by the browser check. R-43, U-3 to U-5 and every X row are not yet covered; R-56, U-2 and U-6 are manual.
 
 Partial coverage:
 
+- U-1: the model is the `ui_fixture` script, so the retry notice is sent by the script's client rather than produced by a failing request.
+- U-2 (manual): the browser check covers creating and selecting a task docmem, adding two tasks, Start (with no budget typed; the budget field is not exercised), both tasks folding as done in the tree, the tokens spent on the status line, and the log streamed by events and refetched with tasks.log after a reload. Adding during a run, Stop and the hand edits are not in the script, because the scripted tasks finish at once.
+- U-6 (manual): the script uses one window, so a second window's live updates are not exercised.
 - R-3: the invariant is checked after one fixed sequence of create, move, copy, add summary, delete and import, not after any sequence.
 - R-6: create root and create node cannot be given a missing context field, so for them the refusal is tested at the database (NOT NULL); TOML import's refusal is tested directly.
 - R-13: foreign-key enforcement is shown on a second connection with the pragma set; the store's own connection setting is not observed directly.

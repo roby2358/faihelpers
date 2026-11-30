@@ -1,0 +1,9 @@
+{
+  "name": "faihelpers-ui-check",
+  "private": true,
+  "type": "module",
+  "description": "Browser check of the web UI against the ui_fixture service; run with just cc-ui-check",
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

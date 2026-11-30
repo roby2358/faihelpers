@@ -6,6 +6,7 @@
 set shell := ["bash", "-cu"]
 
 port := "8137"
+ui_port := "8139"
 pidfile := ".server.pid"
 
 # List available recipes
@@ -43,3 +44,16 @@ serve:
 # Run the Rust test suite
 cc-test:
     cargo test
+
+# Browser check of the Chat and Tasks tabs: builds the ui_fixture example (scripted model,
+# in-memory database), serves it on ui_port, runs tests/ui/check.mjs in headless Chromium, stops it
+cc-ui-check:
+    cargo build --example ui_fixture
+    cd tests/ui && npm install --silent --no-audit --no-fund
+    cd tests/ui && npx playwright-core install chromium-headless-shell
+    @target/debug/examples/ui_fixture {{ui_port}} & pid=$!; \
+        trap 'kill $pid 2>/dev/null' EXIT; \
+        for i in $(seq 50); do curl -sf -o /dev/null http://127.0.0.1:{{ui_port}}/ && break; sleep 0.2; done; \
+        node tests/ui/check.mjs {{ui_port}}; status=$?; \
+        if [ $status -eq 2 ]; then echo "cc-ui-check: no browser could be launched; the UI check was not run"; fi; \
+        exit $status

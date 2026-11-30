@@ -227,7 +227,7 @@ Other keys are carried along untouched.
 - **Key stays home.** The OpenRouter key is never sent to a client. **[D]**
 - **Local only.** The server listens on the loopback address only. **[D]**
 - **Own page only.** The server answers a request only when its Host is `127.0.0.1:<port>` or `localhost:<port>` for the configured port, and upgrades `/ws` only when Origin is absent or is `http://127.0.0.1:<port>` or `http://localhost:<port>`. Any other Host or Origin gets 403, so a web page on another site cannot drive the service. A configuration's Debug text shows the key only as `<set>` or `<unset>`. **[P]**
-- **Thin client.** The web UI holds no docmem, loop or harness logic; every action is one interface command. **[D, unbuilt]**
+- **Thin client.** The web UI holds no docmem, loop or harness logic; every action is one interface command. **[D]**
 
 ## 3 Storage and interchange
 
