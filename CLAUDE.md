@@ -10,7 +10,7 @@ Fai Helpers is an agent framework centered around **Docmem**, a hierarchical doc
 
 ```bash
 cp .env.example .env                       # settings: FAIHELPERS_DB (database file), FAIHELPERS_PORT
-cp .env.secrets.template .env.secrets      # secret: OPENROUTER_API_KEY
+cp .env.secrets.example .env.secrets      # secret: OPENROUTER_API_KEY
 cargo run --release      # or: just serve (foreground); just up / just down (background, output in .server.log)
 cargo test               # or: just cc-test
 just cc-ui-check         # headless-Chromium check of the five tabs

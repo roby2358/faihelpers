@@ -497,6 +497,7 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-11-30 — decided; unbuilt.
   - 2026-11-30 — built: `FAIHELPERS_DB` and `FAIHELPERS_PORT` are required with no defaults and no flags; `.env` is read with dotenvy; `.env.example` is committed.
   - 2026-11-30 — the key moved to a second file, `.env.secrets`, at the user's request, so settings and the sensitive value are kept apart; `.env.secrets.template` is committed and `.env.example` no longer lists the key.
+  - 2026-11-30 — the secrets sample was renamed `.env.secrets.example` to match `.env.example`.
 
 ### D-56 Autosave snapshots — *Decided*
 - **Alternatives:** none at the time; full persistence of the live database.

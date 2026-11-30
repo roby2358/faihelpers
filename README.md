@@ -11,7 +11,7 @@ You need a Rust toolchain ([rustup](https://rustup.rs/)); SQLite is compiled in,
 ```bash
 cargo build --release
 cp .env.example .env
-cp .env.secrets.template .env.secrets
+cp .env.secrets.example .env.secrets
 ```
 
 Settings go in `.env` and the key goes in `.env.secrets`. Neither file is committed.
