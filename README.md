@@ -11,15 +11,16 @@ You need a Rust toolchain ([rustup](https://rustup.rs/)); SQLite is compiled in,
 ```bash
 cargo build --release
 cp .env.example .env
+cp .env.secrets.template .env.secrets
 ```
 
-Edit `.env`:
+Settings go in `.env` and the key goes in `.env.secrets`. Neither file is committed.
 
-| Variable | Meaning |
-|---|---|
-| `FAIHELPERS_DB` | Path of the SQLite database file. Created on first start. Required. |
-| `FAIHELPERS_PORT` | Port to listen on, on 127.0.0.1 only. Required. |
-| `OPENROUTER_API_KEY` | Your [OpenRouter](https://openrouter.ai/) key. The service starts without it, but starting a chat or the task harness fails until it is set. |
+| File | Variable | Meaning |
+|---|---|---|
+| `.env` | `FAIHELPERS_DB` | Path of the SQLite database file. Created on first start. Required. |
+| `.env` | `FAIHELPERS_PORT` | Port to listen on, on 127.0.0.1 only. Required. |
+| `.env.secrets` | `OPENROUTER_API_KEY` | Your [OpenRouter](https://openrouter.ai/) key. The service starts without it, but starting a chat or the task harness fails until it is set. |
 
 Variables set in the environment are used as well; nothing has a default. Then start the service from the repository root (it serves `web/` relative to the working directory):
 
@@ -33,7 +34,7 @@ With `just`, `just up` builds the service and starts it in the background (outpu
 
 ### Chat Setup
 
-1. Put your OpenRouter key in `.env` and restart the service
+1. Put your OpenRouter key in `.env.secrets` and restart the service
 2. Go to the **Chat** tab, pick a model (Deepseek v4 Pro is selected by default), and click **Start Chat**
 3. The agent initializes its chat docmem and begins responding to messages
 

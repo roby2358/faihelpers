@@ -1,4 +1,4 @@
-//! The service binary: configuration from the environment (and .env), the store, then the
+//! The service binary: configuration from the environment (and .env, .env.secrets), the store, then the
 //! server until Ctrl-C.
 
 use std::path::PathBuf;

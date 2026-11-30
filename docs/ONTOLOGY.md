@@ -198,7 +198,7 @@ Other keys are carried along untouched.
 
 ### Configuration
 
-*Serves: Plain.* **[D]** Environment variables, loaded from a `.env` file in the working directory when one exists: `FAIHELPERS_DB` (database path, required), `FAIHELPERS_PORT` (port, required), `OPENROUTER_API_KEY`.
+*Serves: Plain.* **[D]** Environment variables, loaded from two files in the working directory when they exist. `.env` holds the settings: `FAIHELPERS_DB` (database path, required) and `FAIHELPERS_PORT` (port, required). `.env.secrets` holds the sensitive value: `OPENROUTER_API_KEY`. Both files are read the same way, so a variable is honoured from either, and one already set in the environment is left as it is; the split is where each value is meant to be kept.
 
 ## 2 Relations and invariants
 
@@ -993,7 +993,7 @@ a new connection is sent nothing until it asks
 ### Process lifecycle
 *Serves: Durable, G-1.* [D]
 ```
-start: load .env when present; FAIHELPERS_DB or FAIHELPERS_PORT missing: exit naming it
+start: load .env, then .env.secrets, each when present; FAIHELPERS_DB or FAIHELPERS_PORT missing: exit naming it
        open the store; seed; listen on 127.0.0.1:<port>; serve web/ at / and the socket at /ws
        every request: Host not 127.0.0.1:<port> or localhost:<port> -> 403
        /ws upgrade: Origin present and not http://127.0.0.1:<port> or http://localhost:<port> -> 403

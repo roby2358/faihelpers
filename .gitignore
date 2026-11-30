@@ -68,6 +68,7 @@ env/
 # Environment variables
 .env
 .env.local
+.env.secrets
 
 # Logs
 *.log

@@ -1,5 +1,5 @@
-//! Configuration: environment variables, loaded first from a .env file in the working
-//! directory when one exists. Nothing has a default.
+//! Configuration: environment variables, loaded first from two files in the working directory
+//! when they exist: .env for settings and .env.secrets for the key. Nothing has a default.
 
 use std::path::PathBuf;
 
@@ -38,11 +38,18 @@ fn required(lookup: &dyn Fn(&str) -> Option<String>, name: &str) -> Result<Strin
     lookup(name).filter(|value| !value.trim().is_empty()).ok_or_else(|| format!("{name} is not set"))
 }
 
-/// Loads .env from the working directory into the environment; no file is not an error.
+/// Settings file and secrets file, both read from the working directory.
+pub const ENV_FILES: [&str; 2] = [".env", ".env.secrets"];
+
+/// Loads each of ENV_FILES into the environment; a missing file is not an error. A variable
+/// already set in the environment, or by an earlier file, is left as it is.
 pub fn load_dotenv() -> Result<(), String> {
-    match dotenvy::dotenv() {
-        Ok(_) => Ok(()),
-        Err(error) if error.not_found() => Ok(()),
-        Err(error) => Err(format!("cannot read .env: {error}")),
+    for name in ENV_FILES {
+        match dotenvy::from_filename(name) {
+            Ok(_) => {}
+            Err(error) if error.not_found() => {}
+            Err(error) => return Err(format!("cannot read {name}: {error}")),
+        }
     }
+    Ok(())
 }

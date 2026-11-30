@@ -15,7 +15,7 @@ browser_pidfile := ".browser.pid"
 default:
     @just --list
 
-# Build the service and start it in the background (reads .env); output goes to .server.log
+# Build the service and start it in the background (reads .env and .env.secrets); output goes to .server.log
 up:
     @if [ -f "{{pidfile}}" ] && kill -0 "$(cat {{pidfile}})" 2>/dev/null; then \
         echo "Service already running (pid $(cat {{pidfile}}))"; \
@@ -44,7 +44,7 @@ down:
         rm -f "{{pidfile}}"; \
     fi
 
-# Run the service in the foreground (reads FAIHELPERS_DB, FAIHELPERS_PORT and OPENROUTER_API_KEY from .env)
+# Run the service in the foreground (reads FAIHELPERS_DB and FAIHELPERS_PORT from .env, OPENROUTER_API_KEY from .env.secrets)
 serve:
     cargo run --release
 

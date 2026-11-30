@@ -9,13 +9,14 @@ Fai Helpers is an agent framework centered around **Docmem**, a hierarchical doc
 ## Running and Testing
 
 ```bash
-cp .env.example .env     # set FAIHELPERS_DB (database file), FAIHELPERS_PORT, OPENROUTER_API_KEY
+cp .env.example .env                       # settings: FAIHELPERS_DB (database file), FAIHELPERS_PORT
+cp .env.secrets.template .env.secrets      # secret: OPENROUTER_API_KEY
 cargo run --release      # or: just serve (foreground); just up / just down (background, output in .server.log)
 cargo test               # or: just cc-test
 just cc-ui-check         # headless-Chromium check of the five tabs
 ```
 
-Run the binary from the repository root: it loads `.env` and serves `web/` relative to the working directory. Configuration has no defaults: a missing `FAIHELPERS_DB` or `FAIHELPERS_PORT` stops the process with an error naming it; a missing key only makes chat and harness starts fail. The server listens on 127.0.0.1 only and answers only requests whose Host (and, for `/ws`, Origin) is its own page.
+Run the binary from the repository root: it loads `.env` and `.env.secrets` and serves `web/` relative to the working directory. Configuration has no defaults: a missing `FAIHELPERS_DB` or `FAIHELPERS_PORT` stops the process with an error naming it; a missing key only makes chat and harness starts fail. The server listens on 127.0.0.1 only and answers only requests whose Host (and, for `/ws`, Origin) is its own page.
 
 `just cc-ui-check` builds `examples/ui_fixture.rs` (the service with a scripted model and an in-memory database), serves it on port 8139, and runs `tests/ui/check.mjs` with Playwright in headless Chromium. It needs Node.js; exit code 2 means no browser could be launched.
 
@@ -57,7 +58,7 @@ When changing behavior, update ONTOLOGY and CRITERIA to the new current state. O
 | `harness.rs` | Task selection, read-set, task message, one harness session |
 | `supervisor.rs` | Owns at most one started harness, the log ring, hand edits to tasks |
 | `clock.rs` | The time source; tests pin it |
-| `server/` | `config.rs` (.env and environment), `protocol.rs` (wire shapes), `dispatch.rs` (the interface command table), `chat_run.rs` (the user-facing chat), `mod.rs` (HTTP, `/ws`, events, clients) |
+| `server/` | `config.rs` (.env, .env.secrets and environment), `protocol.rs` (wire shapes), `dispatch.rs` (the interface command table), `chat_run.rs` (the user-facing chat), `mod.rs` (HTTP, `/ws`, events, clients) |
 
 ### web/ (static, no build step, ES modules)
 
@@ -90,7 +91,7 @@ No test may touch the network: model calls go through a scripted `ModelSource` o
 3. **Hash formula**: `parent_id|context_type|context_name|context_value|text|order_value`, not readonly or the timestamps. Moving or renumbering a node changes its hash.
 4. **Order precision**: when an insert gap runs out, the parent's children are renumbered in the same transaction, which gives every sibling a new hash.
 5. **No second writer**: do not open the database file with another writing connection while the service runs.
-6. **Run from the repository root**: `web/` and `.env` are found relative to the working directory.
+6. **Run from the repository root**: `web/`, `.env` and `.env.secrets` are found relative to the working directory.
 7. **The coverage test**: making a CRITERIA row `automated` needs a `tests/R-n/main.rs`, and a new `tests/R-n/` needs an `automated` row.
 
 ## The browser implementation (frozen)
