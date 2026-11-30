@@ -62,21 +62,29 @@ fn illegal_moves_are_refused_and_change_nothing() {
     for placement in [Placement::AppendChild, Placement::Before, Placement::After] {
         let err = store.move_node(placement, &a, &a).unwrap_err();
         assert!(matches!(err, StoreError::MoveOntoSelf { .. }), "{placement:?} onto self: {err:?}");
+        let word = match placement {
+            Placement::AppendChild => "a child of",
+            Placement::Before => "before",
+            Placement::After => "after",
+        };
+        assert_eq!(err.to_string(), format!("Cannot move a node to be {word} itself"));
         let err = store.move_node(placement, &a, &other.id("X")).unwrap_err();
         assert!(matches!(err, StoreError::CrossDocmem { .. }), "{placement:?} across docmems: {err:?}");
     }
     let err = store.move_node(Placement::AppendChild, &a, &tree.id("F")).unwrap_err();
-    assert!(matches!(err, StoreError::MoveIntoOwnSubtree { .. }), "under a descendant: {err:?}");
+    assert_eq!(err.to_string(), "Cannot move a node to be a child of one of its descendants");
     for placement in [Placement::Before, Placement::After] {
         let err = store.move_node(placement, &a, "doc").unwrap_err();
-        assert!(matches!(err, StoreError::AnchorIsRoot { .. }), "beside a root: {err:?}");
+        assert!(matches!(err, StoreError::MoveBesideRoot { .. }), "beside a root: {err:?}");
+        let word = if placement == Placement::Before { "before" } else { "after" };
+        assert_eq!(err.to_string(), format!("Cannot move a node to be {word} root node"));
         let err = store.move_node(placement, &a, &tree.id("C")).unwrap_err();
-        assert!(matches!(err, StoreError::MoveIntoOwnSubtree { .. }), "beside own child: {err:?}");
+        assert_eq!(err.to_string(), "Cannot move a node to be a sibling of its own child", "beside own child");
         let err = store.move_node(placement, &a, &tree.id("F")).unwrap_err();
-        assert!(matches!(err, StoreError::MoveIntoOwnSubtree { .. }), "beside a descendant: {err:?}");
+        assert_eq!(err.to_string(), "Cannot move a node to be a sibling of a descendant", "beside a descendant");
     }
     let err = store.move_node(Placement::AppendChild, "doc", &tree.id("B")).unwrap_err();
-    assert!(matches!(err, StoreError::MoveIntoOwnSubtree { .. }), "a root under its own node: {err:?}");
+    assert_eq!(err.to_string(), "Cannot move a node to be a child of one of its descendants", "a root under its own node");
     assert_eq!(snapshot(&raw), before);
 }
 

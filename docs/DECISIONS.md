@@ -74,6 +74,7 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-09-12 — `docmem_create` refuses an id that already names a docmem.
   - 2026-11-30 — extended: reading a missing root is an error everywhere, and an empty root id is refused; unbuilt. The browser version still creates a root whenever one is opened by id.
   - 2026-11-30 — built in the store: there is no open-or-create; create root refuses "", `last` and a taken id, and reading or appending to a missing root is an error.
+  - 2026-11-30 — built in the agent command layer: `docmem_create` refuses an empty or blank id, and refuses an existing docmem with the message saying how to add to it.
 
 ### Node model
 
@@ -132,6 +133,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - before 2026-07 — built in the command layer.
   - 2026-11-30 — confirmed as the intended scope.
+  - 2026-11-30 — built in the service's command layer (`src/commands.rs`): fields are trimmed and checked against CONTEXT_FIELD_MAX there and nowhere else; the store accepts any value.
 
 ### Compression
 
@@ -273,6 +275,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none measured.
 - **History:**
   - 2026-09-12 — built.
+  - 2026-11-30 — built in the service: the task router's `suspend` and `finish` set `terminate` on their result; the chat router fails both.
 
 ### D-33 A later failure in the same response cancels `suspend` or `finish` — *Decided*
 - **Alternatives:** letting the terminator stand.
@@ -280,6 +283,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none measured.
 - **History:**
   - 2026-09-12 — built.
+  - 2026-11-30 — built in the service: `execute_response` marks the failing output "(suspend cancelled)" or "(finish cancelled)" and drops the terminator.
 
 ### D-34 Nudges answer a tool-less response, with a specific one for native tool-call markup — *Decided*
 - **Alternatives:** ending the run at the first tool-less response; one generic nudge.
@@ -384,6 +388,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none measured.
 - **History:**
   - before 2026-07 — pytool replaced the bash-style parser.
+  - 2026-11-30 — built in the service: `src/pytool.rs` implements the grammar with the `peg` crate, with the same string forms, escapes and error cases as the browser grammar.
 
 ### D-47 A tool owns its whole result text; the loop labels only errors — *Decided*
 - **Alternatives:** the loop echoing the call and prefixing the result.
@@ -392,6 +397,8 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-09-07 — built; command labels changed from hyphens to underscores.
   - 2026-09-14 — mutating results name the affected node first, then the anchor, after a worker read `inserted before <id>` as naming the anchor.
+  - 2026-11-30 — built in the service: each command returns its whole success text; `execute_response` labels only failures, as `error <name>: <message>`.
+  - 2026-11-30 — store refusals reach the model as the store's message, and those messages are the browser's texts character for character (not found, readonly, optimistic lock, move, summary, search pattern and the reserved id). The Rust-only refusals keep their own texts: a move across docmems, a taken or empty root id, an invalid regular expression.
 
 ### D-48 The `last` reference, scoped to one response — *Decided*
 - **Alternatives:** sequential or predictable interior ids; a reference that persists across turns.
@@ -399,6 +406,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** a 2026-09-14 run in which two `after X` inserts landed reversed and the worker spent turns repairing it.
 - **History:**
   - 2026-09-14 — built.
+  - 2026-11-30 — built in the service: the router resolves `last` from a table of node-id argument positions per command, and `begin_response` clears it.
 
 ### D-49 An unterminated pytool block runs to the end of the response — *Decided*
 - **Alternatives:** dropping the block.
@@ -406,6 +414,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** a 2026-09-12 five-task run with two such workers.
 - **History:**
   - 2026-09-12 — built.
+  - 2026-11-30 — built in the service: block extraction uses the browser's fence pattern, so an unterminated block still runs to the end of the response.
 
 ### D-50 No default parameters; every option is explicit — *Decided*
 - **Alternatives:** defaults for convenience.
@@ -521,8 +530,12 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** found by an independent read of the code against ONTOLOGY on 2026-11-30.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built in part: a pytool parse error now reads `line <l>, column <c>: expected <tokens> but found <char or end of input>`. The other three rules belong to the harness and chat tasks.
 
 ## Records
+
+### 2026-11-30 — Pytool parser and agent command layer ported to the Rust crate
+`src/pytool.rs`, `src/commands.rs`, `src/execute.rs` and `src/prompts.rs` cover R-57 to R-65. The three tool prompts are the browser's template literals verbatim after escape processing. Store error texts were aligned with the browser's so a command passes them to the model unchanged (see the tool-owns-its-result decision); the move refusals now say which placement was refused.
 
 ### 2026-11-30 — Tree operations ported to the Rust store
 Delete subtree, move, copy, add summary, preorder walk, subtree nodes, serialize, structure, expand to length, search, root of node and the focus registry now exist in the crate, covering R-3, R-8 to R-10 and R-12, R-26 to R-37. Unlike the browser store, which leaves the same-docmem check on move to the agent command, the Rust store refuses a move across docmems itself, as ONTOLOGY states. The atomicity, summary, search, serialize, renumbering and copy decisions carry their own History lines.

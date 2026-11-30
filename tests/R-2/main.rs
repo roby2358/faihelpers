@@ -31,3 +31,11 @@ fn created_nodes_never_get_id_last() {
     }
     assert!(store.find("last").unwrap().is_none());
 }
+
+/// Ported from browser/js/test_command_router.html: the refusal names the reserved reference.
+#[test]
+fn the_refusal_says_last_is_reserved() {
+    let mut store = memory_store();
+    let err = store.create_root("last", &root_context()).unwrap_err();
+    assert_eq!(err.to_string(), "last is a reserved node reference and cannot be a node id");
+}

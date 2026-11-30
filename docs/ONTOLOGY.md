@@ -97,6 +97,7 @@ Nodes have no type field. They are told apart by context. Context conventions in
 | last_id | node id or none | Set by commands that move the `last` reference. |
 | terminate | suspend, finish or none | Set only by the two run-ending commands in a task run. |
 | summary | text or none | The finish summary. |
+| created_root | root id or none | Set by `docmem_create` on success: the id it created, after trimming. |
 
 ### Command router
 
@@ -580,7 +581,7 @@ otherwise reset the last reference, then for each call in order:
     a command that fails by raising: output "error <name>: execution error: <message>"; treated as a failure
 reply = the outputs joined by blank lines, as one user-role message
 ```
-The call is never echoed back. **[D, unbuilt]** A parse error message says what was expected and what was found, with line and column.
+The call is never echoed back. A parse error message says what was expected and what was found, with line and column.
 
 ### Suspend and finish
 *Serves: G-1.* [D]
@@ -658,6 +659,21 @@ docmem_add_summary with an empty start or end id:
   docmem_add_summary requires both start-node-id and end-node-id
 docmem_move_node across docmems:
   docmem_move_node requires node-id and target-id to have the same root node. You can only move nodes within a docmem. Node root: <a>, Target root: <b>
+store refusals, passed through unchanged (<p> is "before" or "after"):
+  Node <id> not found
+  Cannot update readonly node <id>
+  Optimistic lock failed for node <id>: Another agent deleted the node. The node was modified by another operation. Please read the current state and retry your update.
+  Optimistic lock failed for node <id>: Another agent changed the node. Review the operation and try again.. The node was modified by another operation. Please read the current state and retry your update.
+  Cannot move a node to be a child of itself | Cannot move a node to be <p> itself
+  Cannot move a node to be a child of one of its descendants
+  Cannot move a node to be <p> root node
+  Cannot move a node to be a sibling of its own child | Cannot move a node to be a sibling of a descendant
+  Cannot <p> sibling of root node                                  (create node and copy beside a root)
+  Start node and end node must have the same parent. Start node parent: <id or null>, End node parent: <id or null>
+  Cannot summarize root nodes
+  Start node must come before or equal to end node in sibling order. Start index: <i>, End index: <j>
+  pattern must be a non-empty string
+  last is a reserved node reference and cannot be a node id
 docmem_get_all_roots: every root by created_at as JSON indented two spaces, each an object with keys in this order:
   id, parentId, text, order, tokenCount, createdAt, updatedAt, contextType, contextName, contextValue, readonly
 ```
@@ -670,7 +686,7 @@ not a string, longer than CONTEXT_FIELD_MAX, or an empty context_type: fail
     "<command> requires <field> to be a string of length 0 to 24", with ", got length <n>" appended when too long
     field is context_type, context_name, context_value or root-id
 context_name and context_value may be empty
-docmem_create's root id: 1 to CONTEXT_FIELD_MAX characters after trimming              [D, unbuilt]
+docmem_create's root id: 1 to CONTEXT_FIELD_MAX characters after trimming
 ```
 
 ### Tool prompts

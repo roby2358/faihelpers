@@ -6,7 +6,10 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use faihelpers::clock::iso_from_millis;
-use faihelpers::{Clock, Context, Node, Placement, Store};
+use faihelpers::{
+    execute_response, Call, Clock, CommandResult, Context, Execution, FocusRegistry, Node, Placement, Router, Store,
+    Workspace,
+};
 use rusqlite::types::Value;
 use rusqlite::Connection;
 
@@ -139,4 +142,41 @@ pub fn refuse(raw: &Connection, event: &str, condition: &str) {
          BEGIN SELECT RAISE(ABORT, 'forced failure'); END;"
     ))
     .unwrap();
+}
+
+/// A store and focus registry for the agent command layer.
+pub struct Bench {
+    pub store: Store,
+    pub focus: FocusRegistry,
+}
+
+impl Bench {
+    pub fn new() -> Bench {
+        Bench { store: memory_store(), focus: FocusRegistry::new() }
+    }
+
+    /// One call through the router, outside any response's validation.
+    pub fn run(&mut self, router: &mut Router, name: &str, args: &[&str]) -> CommandResult {
+        let mut workspace = Workspace { store: &mut self.store, focus: &mut self.focus };
+        router.run(&mut workspace, &Call::new(name, args))
+    }
+
+    /// A whole model response, validated then executed, never cancelled.
+    pub fn respond(&mut self, router: &mut Router, response: &str) -> Execution {
+        let mut workspace = Workspace { store: &mut self.store, focus: &mut self.focus };
+        execute_response(response, router, &mut workspace, &|| false)
+    }
+}
+
+/// A response holding one closed pytool block.
+pub fn fenced(block: &str) -> String {
+    format!("```pytool\n{block}\n```")
+}
+
+/// The text of a replied execution; panics on any other outcome.
+pub fn reply_text(execution: Execution) -> String {
+    match execution {
+        Execution::Replied(reply) => reply.text,
+        other => panic!("expected a reply, got {other:?}"),
+    }
 }

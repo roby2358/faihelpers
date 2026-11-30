@@ -91,7 +91,9 @@ fn an_invalid_regex_and_an_empty_pattern_are_errors() {
     build_tree(&mut store, "doc", TREE);
     assert!(matches!(store.search("doc", SearchMode::Regex, "(unclosed"), Err(StoreError::InvalidPattern { .. })));
     for mode in [SearchMode::Literal, SearchMode::Wildcard, SearchMode::Regex] {
-        assert!(matches!(store.search("doc", mode, ""), Err(StoreError::EmptyPattern)));
+        let err = store.search("doc", mode, "").unwrap_err();
+        assert!(matches!(err, StoreError::EmptyPattern));
+        assert_eq!(err.to_string(), "pattern must be a non-empty string");
     }
     assert!(matches!(store.search("ghost", SearchMode::Literal, "x"), Err(StoreError::NotFound { .. })));
 }

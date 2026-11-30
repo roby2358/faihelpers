@@ -20,6 +20,10 @@ fn an_update_through_a_stale_read_fails() {
 
     let err = store.update_content(&second, "from second").unwrap_err();
     assert!(matches!(&err, StoreError::OptimisticLock { id, deleted: false } if id == &node.id));
+    assert_eq!(
+        err.to_string(),
+        format!("Optimistic lock failed for node {}: Another agent changed the node. Review the operation and try again.. The node was modified by another operation. Please read the current state and retry your update.", node.id)
+    );
     let err = store.update_context(&second, &Context::new("task", "", "")).unwrap_err();
     assert!(matches!(&err, StoreError::OptimisticLock { deleted: false, .. }));
     assert_eq!(store.require(&node.id).unwrap(), after_first);
@@ -35,6 +39,10 @@ fn an_update_of_a_node_deleted_since_its_read_fails() {
 
     let err = store.update_content(&read, "too late").unwrap_err();
     assert!(matches!(&err, StoreError::OptimisticLock { id, deleted: true } if id == &node.id));
+    assert_eq!(
+        err.to_string(),
+        format!("Optimistic lock failed for node {}: Another agent deleted the node. The node was modified by another operation. Please read the current state and retry your update.", node.id)
+    );
     assert!(store.find(&node.id).unwrap().is_none());
     assert_eq!(node_count(&raw), 1);
 }

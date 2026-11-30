@@ -104,6 +104,26 @@ Done when: cargo test passes; each rule built here has tests in its tests/R-n/ma
 
 Decided: serialize skips only a root, so serializing from a non-root node includes that node's text. Search uses the Rust regex crate for both the row filter and the snippet, in all three modes; the filter may run in Rust over the subtree's rows instead of in SQL.
 ----
+Priority:   93
+Status: Done
+ID: rs-commands-w84u
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T04:19:24Z
+
+Port the pytool parser and the command layer to Rust.
+
+Goal: a model response string goes in, executed docmem and system commands with their exact result strings come out.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
+
+Build: a pytool module using the peg crate that implements the grammar in browser/js/pytool/pytool.pegjs (function calls with string-literal arguments only, the same string forms and escapes, the same error cases); extraction of fenced pytool blocks from a response, where an unterminated block runs to the end of the text and a parse error is reported per block; a command module porting browser/js/docmem_tools/docmem_commands.js, browser/js/system_tools/system_commands.js and browser/js/command_router.js: every docmem_* command, hello_world, suspend and finish, the task router (suspend/finish terminate) and the chat router (they return the no-op error), arity checks, the reserved "last" reference scoped to one response, and result and error strings identical to the JavaScript ones. Port the three prompt texts (pytool, system, docmem) verbatim as constants. Port every case from browser/js/pytool/test_pytool_parser.html and browser/js/test_command_router.html as Rust tests.
+
+Done when: cargo test passes; the ported cases live under the tests/R-n directories of the rules they check; every command name in the browser KNOWN_COMMANDS set is dispatched by the Rust router (asserted by a test); the covered CRITERIA rows read "automated".
+
+Decided: the 24-character limit and the non-empty context_type check live here, in the agent command layer, and nowhere else. docmem_create refuses an empty id.
+----
 Priority:   90
 Status: Done
 ID: node-ids-gjb6

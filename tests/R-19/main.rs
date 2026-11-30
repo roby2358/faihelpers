@@ -51,6 +51,8 @@ fn before_or_after_a_root_is_an_error() {
     for placement in [Placement::Before, Placement::After] {
         let err = store.create_node(placement, "doc", "x", &note_context()).unwrap_err();
         assert!(matches!(err, StoreError::AnchorIsRoot { .. }));
+        let word = if placement == Placement::Before { "before" } else { "after" };
+        assert_eq!(err.to_string(), format!("Cannot {word} sibling of root node"));
     }
     assert_eq!(store.roots().unwrap().len(), 1);
     assert!(store.children("doc").unwrap().is_empty());

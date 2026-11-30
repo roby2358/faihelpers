@@ -230,16 +230,16 @@ fn check_move(conn: &Connection, placement: Placement, node: &Node, target: &Nod
         return Err(StoreError::CrossDocmem { id: node.id.clone(), target: target.id.clone() });
     }
     if node.id == target.id {
-        return Err(StoreError::MoveOntoSelf { id: node.id.clone() });
+        return Err(StoreError::MoveOntoSelf { placement });
     }
     let new_parent = match placement {
         Placement::AppendChild => Some(target.id.clone()),
         Placement::Before | Placement::After => target.parent_id.clone(),
     };
-    let new_parent = new_parent.ok_or_else(|| StoreError::AnchorIsRoot { id: target.id.clone() })?;
+    let new_parent = new_parent.ok_or(StoreError::MoveBesideRoot { placement })?;
     let subtree: HashSet<String> = nodes_in(conn, &node.id)?.into_iter().map(|n| n.id).collect();
     if subtree.contains(&new_parent) {
-        return Err(StoreError::MoveIntoOwnSubtree { id: node.id.clone(), target: target.id.clone() });
+        return Err(StoreError::MoveIntoOwnSubtree { placement, own_child: new_parent == node.id });
     }
     Ok(())
 }
@@ -249,14 +249,14 @@ fn sibling_range(conn: &Connection, start_id: &str, end_id: &str) -> Result<Vec<
     let start = require_in(conn, start_id)?;
     let end = require_in(conn, end_id)?;
     if start.parent_id != end.parent_id {
-        return Err(StoreError::DifferentParents { start: start.id, end: end.id });
+        return Err(StoreError::DifferentParents { start_parent: start.parent_id, end_parent: end.parent_id });
     }
-    let parent_id = start.parent_id.clone().ok_or_else(|| StoreError::SummaryOfRoot { id: start.id.clone() })?;
+    let parent_id = start.parent_id.clone().ok_or(StoreError::SummaryOfRoot)?;
     let siblings = children_in(conn, &parent_id)?;
     let index = |id: &str| siblings.iter().position(|s| s.id == id).ok_or_else(|| StoreError::NotFound { id: id.to_string() });
     let (first, last) = (index(start_id)?, index(end_id)?);
     if first > last {
-        return Err(StoreError::RangeReversed { start: start.id, end: end.id });
+        return Err(StoreError::RangeReversed { start_index: first, end_index: last });
     }
     Ok(siblings[first..=last].to_vec())
 }
@@ -390,7 +390,7 @@ fn find_slot(conn: &Connection, placement: Placement, anchor_id: &str) -> Result
 }
 
 /// Which side of its anchor a sibling is placed on.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Side {
     Before,
     After,
@@ -406,7 +406,7 @@ fn sibling_slot(conn: &Connection, anchor: Node, side: Side) -> Result<Slot> {
     let parent_id = anchor
         .parent_id
         .clone()
-        .ok_or_else(|| StoreError::AnchorIsRoot { id: anchor.id.clone() })?;
+        .ok_or(StoreError::AnchorIsRoot { placement: if side == Side::Before { Placement::Before } else { Placement::After } })?;
     let siblings = children_in(conn, &parent_id)?;
     let index = siblings
         .iter()
