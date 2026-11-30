@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 use crate::model::{
-    classify_status, tokio_sleep, with_retries, ModelClient, ModelError, ModelReply, Retry, RetryNoticeFn, Usage,
+    classify_status, tokio_sleep, with_retries, ModelClient, ModelError, ModelReply, ModelSource, Retry, RetryNoticeFn, Usage,
     MAX_TOKENS, REASONING, REQUEST_TIMEOUT, RETRY_DELAYS, SERVICE_RETRYABLE, TEMPERATURE,
 };
 
@@ -105,6 +105,37 @@ impl OpenRouterClient<HttpTransport> {
     ) -> Result<OpenRouterClient<HttpTransport>, String> {
         let retry = Retry { delays: RETRY_DELAYS.to_vec(), sleep: tokio_sleep() };
         Ok(OpenRouterClient::new(HttpTransport::new(api_key)?, model, retry, notice, cancel))
+    }
+}
+
+/// The harness's model source for OpenRouter: one client per task run, over the key.
+pub struct OpenRouterSource {
+    api_key: Option<String>,
+}
+
+impl OpenRouterSource {
+    pub fn new(api_key: Option<String>) -> OpenRouterSource {
+        OpenRouterSource { api_key }
+    }
+
+    fn key(&self) -> Result<&str, String> {
+        self.api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|key| !key.is_empty())
+            .ok_or_else(|| "OPENROUTER_API_KEY is not set".to_string())
+    }
+}
+
+impl ModelSource for OpenRouterSource {
+    type Client = OpenRouterClient<HttpTransport>;
+
+    fn check(&self) -> Result<(), String> {
+        self.key().map(|_| ())
+    }
+
+    fn client(&self, model: &str, notice: RetryNoticeFn, cancel: CancellationToken) -> Result<Self::Client, String> {
+        OpenRouterClient::connect(self.key()?, model, notice, cancel)
     }
 }
 

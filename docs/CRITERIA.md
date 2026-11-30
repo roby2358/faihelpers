@@ -54,11 +54,11 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 | R-44 | Renumber on exhaustion | Insert after the same anchor until a computed order would equal a bound; then one more | The parent's children are renumbered ORDER_STEP apart in the same order with ids unchanged, and the new node lands in its place; a forced failure leaves no renumbering behind | automated |
 | R-45 | One chat test | A root with context_type chat_session and an id without the chat_ prefix; a root with the prefix and another context type | The first is left out of the roster and context; the second is shown | automated |
 | R-46 | No automatic summaries | A run of many turns with tool rounds | The chat docmem holds only message nodes | automated |
-| R-47 | Sequential tasks | A task docmem with several eligible tasks and a model client that records overlap | No two runs overlap | not yet covered |
-| R-48 | One harness run | Start on one task docmem, then start on another while the first runs | The second start is refused; the first is unaffected | not yet covered |
-| R-49 | Write ownership by node | During a run: the user appends a task under the root while the worker edits other nodes | No optimistic-lock error reaches the worker or the harness; the appended task runs later | not yet covered |
-| R-50 | Harness status wins | A worker writes status=done into its own block, then suspends | The block reads the status from the termination table | not yet covered |
-| R-51 | No side tables | A task docmem exported, the store emptied, the export imported, the harness started | The run continues from the tree alone, with the same counters | not yet covered |
+| R-47 | Sequential tasks | A task docmem with several eligible tasks and a model client that records overlap | No two runs overlap | automated |
+| R-48 | One harness run | Start on one task docmem, then start on another while the first runs | The second start is refused; the first is unaffected | automated |
+| R-49 | Write ownership by node | During a run: the user appends a task under the root while the worker edits other nodes | No optimistic-lock error reaches the worker or the harness; the appended task runs later | automated |
+| R-50 | Harness status wins | A worker writes status=done into its own block, then suspends | The block reads the status from the termination table | automated |
+| R-51 | No side tables | A task docmem exported, the store emptied, the export imported, the harness started | The run continues from the tree alone, with the same counters | automated |
 | R-52 | Runs outlive clients | A client starts a harness run and disconnects | The run finishes and the tree shows it | not yet covered |
 | R-53 | Nothing starts itself | A server stopped mid-run and started again | No run is active; the interrupted task is still marked running until a start resets it | not yet covered |
 | R-54 | Key stays home | Every command result and event during a chat run and a harness run | None contains the key | not yet covered |
@@ -80,17 +80,17 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 | R-70 | Retry and blame | Each status class; a network failure; a timeout; retryable failures that recover on the third try and that never recover; a cancel during a wait | Blame and retryable as tabled; waits follow RETRY_DELAYS with a notice before each; the last error stands; the cancel ends the call at once | automated |
 | R-71 | Turn cycle | Scripted runs ending by finish, suspend, depth limit, cancel, and a model failure | Reasons as ruled; every reply and every output recorded as message nodes in order; usage summed, and readable after a failure | automated |
 | R-72 | Nudge | Tool-less replies once, twice then a call, and NUDGE_LIMIT times; a reply with native markup; a chat run with a tool-less reply | A nudge after each until the limit, then no_commands; the markup message for markup; the chat run ends at once | automated |
-| R-73 | State block parse and rewrite | Text with no block, a full block, unknown keys, a pair without "=", empty pairs, padded keys; rewrite of each; braces later in the instruction | Parsed states as ruled; rewrite changes only the block; unknown keys and order survive | not yet covered |
-| R-74 | Task selection | Trees with queued, waiting (with and without child tasks), running, done and failed tasks, summaries, and a task moved during a run | The first eligible task in preorder; nothing beneath a summary; nothing eligible stops the harness | not yet covered |
-| R-75 | Run a task | A first run; a rerun with a valid chat key; a rerun whose chat was deleted; a task with a model key and a lens | Counters start at 0; attempts rises by 1; the chat is reused or replaced; the model and lens are the task's | not yet covered |
-| R-76 | Read-set | read keys on the task, a parent and the root; a duplicate; a worker that creates a docmem mid-run; a later sibling task | Ids in order without duplicates; the new docmem is in the next model call and on the root key; the sibling sees it | not yet covered |
-| R-77 | Task message | The first message of a task run | The invocation line with both ids, a blank line, the fixed paragraph | not yet covered |
-| R-78 | Termination table | Each outcome with and without child tasks; failures at the limit by each route; a per-task retry_limit; a vanished task | Counters, status, fold and harness state exactly as tabled | not yet covered |
-| R-79 | Fold | A finished task with children | One summary node above it with the tabled context; the task and its subtree beneath, unchanged | not yet covered |
-| R-80 | Stale-running reset | A task docmem holding a running task, then start | The task is queued before selection and a log line says so | not yet covered |
-| R-81 | Start and stop | Start with no key; on a non-task docmem; twice; stop during a model call | The first three are refused; stop ends the run as aborted and the state is stopped | not yet covered |
-| R-82 | Token ledger and session budget | Runs with known usage under a budget that ends mid-run, exactly at a finish, and before the next task | Token keys and spent add up; the run ends as budget before the next call; a crossing finish still finishes; no task starts once spent | not yet covered |
-| R-83 | Hand edits to tasks | Add task while stopped and while started; edit, requeue, move, delete while started and stopped | Add always appends under the root; the others are refused only while started | not yet covered |
+| R-73 | State block parse and rewrite | Text with no block, a full block, unknown keys, a pair without "=", empty pairs, padded keys; rewrite of each; braces later in the instruction | Parsed states as ruled; rewrite changes only the block; unknown keys and order survive | automated |
+| R-74 | Task selection | Trees with queued, waiting (with and without child tasks), running, done and failed tasks, summaries, and a task moved during a run | The first eligible task in preorder; nothing beneath a summary; nothing eligible stops the harness | automated |
+| R-75 | Run a task | A first run; a rerun with a valid chat key; a rerun whose chat was deleted; a task with a model key and a lens | Counters start at 0; attempts rises by 1; the chat is reused or replaced; the model and lens are the task's | automated |
+| R-76 | Read-set | read keys on the task, a parent and the root; a duplicate; a worker that creates a docmem mid-run; a later sibling task | Ids in order without duplicates; the new docmem is in the next model call and on the root key; the sibling sees it | automated |
+| R-77 | Task message | The first message of a task run | The invocation line with both ids, a blank line, the fixed paragraph | automated |
+| R-78 | Termination table | Each outcome with and without child tasks; failures at the limit by each route; a per-task retry_limit; a vanished task | Counters, status, fold and harness state exactly as tabled | automated |
+| R-79 | Fold | A finished task with children | One summary node above it with the tabled context; the task and its subtree beneath, unchanged | automated |
+| R-80 | Stale-running reset | A task docmem holding a running task, then start | The task is queued before selection and a log line says so | automated |
+| R-81 | Start and stop | Start with no key; on a non-task docmem; twice; stop during a model call | The first three are refused; stop ends the run as aborted and the state is stopped | automated |
+| R-82 | Token ledger and session budget | Runs with known usage under a budget that ends mid-run, exactly at a finish, and before the next task | Token keys and spent add up; the run ends as budget before the next call; a crossing finish still finishes; no task starts once spent | automated |
+| R-83 | Hand edits to tasks | Add task while stopped and while started; edit, requeue, move, delete while started and stopped | Add always appends under the root; the others are refused only while started | automated |
 | R-84 | Chat run | Start, send, send while working, continue; start again | The run records turns; the second send gets an error reply; an empty send is refused; a new start replaces the chat | not yet covered |
 | R-85 | Requests and events | A valid command; an unknown command; bad args; malformed JSON; two clients where one edits a node | One reply per message with the same id; errors do not close the socket; the other client receives the event | not yet covered |
 | R-86 | Process lifecycle | Start with each required variable missing; with no key; with a .env file | Exit naming the missing variable; starts but refuses runs without a key; values read from .env | not yet covered |
@@ -138,7 +138,7 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 | R-128 | Event chat_turn | Two connected clients; the action that the table says triggers it, done by one client or by a run | Both clients receive it once per trigger, with the tabled fields | not yet covered |
 | R-129 | Event chat_status | Two connected clients; the action that the table says triggers it, done by one client or by a run | Both clients receive it once per trigger, with the tabled fields | not yet covered |
 | R-130 | Event retry_wait | Two connected clients; the action that the table says triggers it, done by one client or by a run | Both clients receive it once per trigger, with the tabled fields | not yet covered |
-| R-131 | Ledger restore | A worker replaces its task text with plain text and then suspends; the same with a failing run | The block is back with the counters held at run start, a line is logged, the outcome applies, and the harness keeps going | not yet covered |
+| R-131 | Ledger restore | A worker replaces its task text with plain text and then suspends; the same with a failing run | The block is back with the counters held at run start, a line is logged, the outcome applies, and the harness keeps going | automated |
 | R-132 | Command chat.stop | chat.stop during a chat run and with none active | The run ends as cancelled and a chat_status event follows; with none active, an error reply | not yet covered |
 | R-133 | One chat run | A chat send during a harness run; a second chat send during a chat run | The first runs alongside the harness; the second gets an error reply | not yet covered |
 
@@ -164,7 +164,7 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 
 ## Status
 
-2026-11-30. The Rust crate has its node store, with every docmem tree operation; the agent command layer: the pytool parser, block extraction, validate-then-execute over a response, the task and chat routers with every agent command, and the tool prompts; persistence: TOML export and import, text import, seeding and reseed; and one agent run: the OpenRouter client with its retries, chat session creation, the message list, and the agent loop with its nudges, token limit and cancellation. Those rows and the tree invariants are automated. Every other row is not yet covered, and R-56 is manual only.
+2026-11-30. The Rust crate has its node store, with every docmem tree operation; the agent command layer: the pytool parser, block extraction, validate-then-execute over a response, the task and chat routers with every agent command, and the tool prompts; persistence: TOML export and import, text import, seeding and reseed; and one agent run: the OpenRouter client with its retries, chat session creation, the message list, and the agent loop with its nudges, token limit and cancellation; and the task harness: state blocks, task selection, task runs with their read-sets, the termination table with folding and ledger restore, the stale-running reset, the session budget, start and stop under a supervisor that holds at most one started harness, and the hand edits to tasks. Those rows and the tree and harness invariants are automated. Every other row is not yet covered, and R-56 is manual only.
 
 Partial coverage:
 
@@ -172,6 +172,9 @@ Partial coverage:
 - R-6: create root and create node cannot be given a missing context field, so for them the refusal is tested at the database (NOT NULL); TOML import's refusal is tested directly.
 - R-13: foreign-key enforcement is shown on a second connection with the pragma set; the store's own connection setting is not observed directly.
 - R-41: the server, whose start runs seeding after opening the store, is not built, so the tests open the store and call seeding themselves.
+- R-47: the scripted model client answers without suspending, so the test shows no overlap across a three-task run but could not catch a harness that started runs concurrently.
+- R-49: the user's append is made while the worker's model call is in flight; with one store lock it cannot interleave with a store write, so the test shows no lock error and a later run of the appended task rather than a true race.
+- R-81: start without a key is tested through a scripted model source; the OpenRouter source's own key check is not exercised.
 - R-60: the "execution error" branch is not tested: no Rust command fails by raising, since every store error comes back as a failed result.
 - R-64: the client interface is not built, so its half is tested against the store, which the interface will call: the store accepts the long field.
 - R-69: the request goes through a scripted transport; the real transport's URL, bearer and X-Title headers and its REQUEST_TIMEOUT setting are not exercised, since no test may touch the network.

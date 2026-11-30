@@ -1,23 +1,3 @@
-Priority:   90
-Status: ToDo
-ID: rs-harness-dj53
-Created: 2026-11-30T02:04:08Z
-Updated: 2026-11-30T02:58:15Z
-
-Port the task harness to Rust.
-
-Goal: the harness selects and runs tasks from a task docmem headless, with the same state-block ledger and termination behaviour as the browser version.
-
-Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
-
-The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
-
-Port browser/js/task_harness.js: state block parse/format/write (lenient parse, unknown keys preserved, instruction untouched), task selection in preorder skipping summaries with the queued and waiting eligibility rules, chat resolution and reuse, read-set from the task up to the root, created docmems joining the live read-set and the task root's read key, the task message text verbatim, counters including tokens_in and tokens_out, the termination table with the charged outcomes and the uncharged ones (abort, service failure, token budget) where service failure and budget stop the harness, folding under a summary node, stale-running reset at start, the session token budget, start and stop with cancellation, and callbacks for log lines and tree changes. The harness is a struct with no I/O beyond the store and the model-client trait; it runs as one async task and exposes its state (started or stopped, current task, tokens spent, budget). Only one harness may be started at a time in the process: a second start is refused while one is running.
-
-Done when: cargo test passes; every applyTermination, state-block and outcome case from browser/js/test_task_harness.html is ported; an integration test runs a three-task docmem to completion with a scripted model client and asserts the folded tree; tests cover service failure leaving the task queued with failures unchanged, budget stop, and refusal of a second start; the covered CRITERIA rows read "automated".
-
-Decided: the task root is not a task. Its state block carries only the read and updated keys; the harness never writes status on it.
-----
 Priority:   89
 Status: ToDo
 ID: rs-ws-server-ca5j

@@ -21,11 +21,13 @@ pub struct Reply {
     pub summary: Option<String>,
     /// A command other than suspend or finish succeeded.
     pub work_done: bool,
+    /// The ids docmem_create calls of this response created, in order.
+    pub created_roots: Vec<String>,
 }
 
 impl Reply {
     fn refusal(text: String) -> Reply {
-        Reply { text, terminate: None, summary: None, work_done: false }
+        Reply { text, terminate: None, summary: None, work_done: false, created_roots: Vec::new() }
     }
 }
 
@@ -77,6 +79,7 @@ fn run_calls(calls: &[Call], router: &mut Router, workspace: &mut Workspace, can
     let mut outputs: Vec<String> = Vec::new();
     let mut terminate: Option<(Terminate, Option<String>)> = None;
     let mut work_done = false;
+    let mut created_roots = Vec::new();
     for call in calls {
         if cancelled() {
             return Execution::Cancelled;
@@ -91,11 +94,12 @@ fn run_calls(calls: &[Call], router: &mut Router, workspace: &mut Workspace, can
             break;
         }
         outputs.push(result.result);
+        created_roots.extend(result.created_root);
         match result.terminate {
             Some(kind) => terminate = Some((kind, result.summary)),
             None => work_done = true,
         }
     }
     let (terminate, summary) = terminate.map_or((None, None), |(kind, summary)| (Some(kind), summary));
-    Execution::Replied(Reply { text: outputs.join("\n\n"), terminate, summary, work_done })
+    Execution::Replied(Reply { text: outputs.join("\n\n"), terminate, summary, work_done, created_roots })
 }

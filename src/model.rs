@@ -138,6 +138,18 @@ pub type Sleep = Arc<dyn Fn(Duration) -> Pin<Box<dyn Future<Output = ()> + Send>
 /// Called before each retry wait with the error that caused it and the wait.
 pub type RetryNoticeFn = Arc<dyn Fn(&ModelError, Duration) + Send + Sync>;
 
+/// Where the harness gets a model client for each task run.
+pub trait ModelSource: Send + Sync + 'static {
+    type Client: ModelClient + Send + Sync + 'static;
+
+    /// Refuses a harness start when no client could be made, as when the key is unset.
+    fn check(&self) -> Result<(), String>;
+
+    /// A client for the model, sending its retry notices to notice and abandoning its
+    /// waits when cancel fires.
+    fn client(&self, model: &str, notice: RetryNoticeFn, cancel: CancellationToken) -> Result<Self::Client, String>;
+}
+
 /// The real pause.
 pub fn tokio_sleep() -> Sleep {
     Arc::new(|delay| Box::pin(tokio::time::sleep(delay)))

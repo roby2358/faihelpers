@@ -273,6 +273,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-09-07 — decided, with task status held in `context_value`.
   - 2026-09-12 — built as the task harness; `delegate` and `complete` removed; status moved into the state block in the task text.
+  - 2026-11-30 — built in the service: `harness::Harness` selects and runs tasks from a task docmem with the state-block ledger.
 
 ### D-31 Workers see a read-set; the chat agent sees everything — *Decided*
 - **Alternatives:** every docmem in every agent's context; agents choosing their own context with commands.
@@ -282,6 +283,7 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-09-07 — decided ahead of the queue.
   - 2026-09-12 — a docmem a worker creates joins its read-set at once.
   - 2026-09-12 — the new root is recorded on the task root, not the running task, so later sibling tasks see it too.
+  - 2026-11-30 — built in the service: the read-set runs from the task root through each read key; a created docmem joins the running read-set through the agent loop's `on_created` hook and is appended to the task root's read key.
 
 ### D-32 The task harness ends runs only through `suspend` and `finish` — *Decided*
 - **Alternatives:** ending a run whenever a response has no tool call.
@@ -321,6 +323,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none measured.
 - **History:**
   - 2026-09-14 — add task allowed in every state and always appended under the root.
+  - 2026-11-30 — built in the service: `Supervisor::add_task` is allowed in every state; edit, requeue, move and delete are refused while that docmem's harness is started.
 
 ### D-37 The harness has two states, started and stopped — *Decided*
 - **Alternatives:** a third idle state that waits for the next task to be added.
@@ -328,6 +331,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-09-14 — idle removed; an empty queue stops the harness.
+  - 2026-11-30 — built in the service: started and stopped only; an empty queue logs and stops. The state turns stopped when the session task has ended, not when stop is asked, so a second start cannot overlap a session still unwinding; proposed, since the browser version turned stopped at once.
 
 ### D-38 An unattended queue needs a stop, retries and a budget — *Decided*
 - **Alternatives:** running the queue without them.
@@ -338,6 +342,7 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-09-12 — stop built.
   - 2026-11-30 — retry with backoff and the session token budget built.
   - 2026-11-30 — built in the service: retries on RETRY_DELAYS with a notice callback before each wait, the wait ended at once by the cancel token; the agent loop's token limit ends a run as budget. The harness's session budget is still to be built.
+  - 2026-11-30 — built in the service: the session budget is checked before each selection and passed to each run as what is left; stop cancels the session's token.
 
 ### D-39 Service failures are not the task's fault — *Decided*
 - **Alternatives:** counting every model failure against the running task.
@@ -346,6 +351,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-11-30 — built in the browser version.
   - 2026-11-30 — built in the service: `model::classify_status` and the model error carry blame and retryability as in the browser; a reply that is not JSON is an error without blame, its text `Response is not JSON: <parser message>` proposed, since the browser passed the parser's own message through.
+  - 2026-11-30 — built in the service: a service failure ends the run as service_error, leaves the task queued with its counters, and stops the harness.
 
 ### D-40 The budget is counted in tokens, not cost — *Decided*
 - **Alternatives:** a budget in credits.
@@ -460,6 +466,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — one harness per process built: `supervisor::Supervisor` holds at most one started harness and refuses a second start. Resuming by hand belongs to the server.
 
 ### D-53 The port keeps today's behaviour, plus what the database gives for free — *Decided*
 - **Alternatives:** strict parity; taking open redesigns (status in context, a command registry) during the port.
@@ -496,6 +503,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: the harness writes only `read` and `updated` on the task root, and a root with no block gets one holding just those keys.
 
 ### D-58 The harness restores its ledger when a worker has removed it — *Decided*
 - **Alternatives:** counting it as a failed run; stopping the harness, as the browser version does.
@@ -503,6 +511,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** by reading the browser code: a missing counter raises an error that ends the selection loop. Not observed in a run.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: missing ledger keys are put back from the values written at run start and a line is logged; its text `restored <keys> on <id> from the start of its run` is proposed.
 
 ### D-59 One user-facing chat, replaced when a chat is started — *Decided*
 - **Alternatives:** keeping every chat; keeping and listing them.
@@ -531,6 +540,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: the supervisor keeps the last LOG_RING lines, each with its time.
 
 ### D-63 Docmems in use by tasks may be deleted — *Decided*
 - **Alternatives:** refusing to delete a chat or lens that a started harness's tasks name.
@@ -553,8 +563,12 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-11-30 — decided; unbuilt.
   - 2026-11-30 — built in part: a pytool parse error now reads `line <l>, column <c>: expected <tokens> but found <char or end of input>`. The other three rules belong to the harness and chat tasks.
+  - 2026-11-30 — built in part: model and budget fixed per session (given at start, held by the session); the read-set uses the id `docmem_create` created, after trimming. Chat send errors remain for the chat task.
 
 ## Records
+
+### 2026-11-30 — Task harness ported to the Rust crate
+`src/task_state.rs` (state block parse and rewrite, outcomes, the termination table as one pure function), `src/harness.rs` (selection, read-set, task message, a session run as one async task: stale-running reset, run, ledger restore, termination, fold) and `src/supervisor.rs` (the owner of at most one started harness, the log ring, events through a reporter callback, hand edits) cover R-47 to R-51, R-73 to R-83 and R-131. The harness gets a client per run from a `ModelSource`, with an OpenRouter implementation. The agent loop gained an `on_created` hook and a reply now lists the docmems its calls created. Every applyTermination, state-block and outcome case of the browser's test page is ported to R-73 and R-78; `tests/harness_run.rs` runs a three-task docmem to a folded tree. A `harness error: <message>` line, as in the browser, is logged when a store failure or an unreadable counter stops the harness; the text is proposed.
 
 ### 2026-11-30 — Model client, message list and agent loop ported to the Rust crate
 `src/model.rs` (the model-client trait, usage, blame and the retry loop), `src/openrouter.rs` (the OpenRouter client over a transport, with the reqwest transport), `src/chat.rs` (the one chat test, chat session creation, message recording, the message list) and `src/agent_loop.rs` (the turn cycle, nudges, token limit, cancellation) cover R-45, R-46 and R-66 to R-72. The crate now uses tokio, tokio-util's cancellation token and reqwest. A run shares the store and focus registry behind one mutex held only between awaits, so the clock is now required to be `Send`. The message list is checked against two committed fixtures under `tests/R-67/`. The running read-set's growth when a worker creates a docmem stays with the harness, which wraps the router.

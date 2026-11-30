@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use faihelpers::chat::create_chat_session;
 use faihelpers::clock::iso_from_millis;
@@ -92,6 +93,11 @@ pub struct Tree {
 impl Tree {
     pub fn id(&self, text: &str) -> String {
         self.ids.get(text).unwrap_or_else(|| panic!("no node with text {text:?}")).clone()
+    }
+
+    /// The text (or name) the node with this id was built from.
+    pub fn name_of(&self, id: &str) -> Option<String> {
+        self.ids.iter().find(|(_, v)| v.as_str() == id).map(|(k, _)| k.clone())
     }
 }
 
@@ -203,6 +209,13 @@ pub enum Step {
     Hang,
     /// Cancels the token, then answers.
     CancelThenReply(CancellationToken, String),
+    /// Does something while the call is in flight, then answers.
+    Act(Box<dyn FnOnce() + Send>, String, Usage),
+}
+
+/// A step that acts while the call is in flight, then replies.
+pub fn act(action: impl FnOnce() + Send + 'static, content: &str, prompt_tokens: u64, completion_tokens: u64) -> Step {
+    Step::Act(Box::new(action), content.to_string(), usage(prompt_tokens, completion_tokens))
 }
 
 pub fn reply(content: &str, prompt_tokens: u64, completion_tokens: u64) -> Step {
@@ -213,15 +226,32 @@ pub fn reply(content: &str, prompt_tokens: u64, completion_tokens: u64) -> Step 
 pub struct ScriptedClient {
     steps: Mutex<VecDeque<Step>>,
     pub requests: Mutex<Vec<Vec<serde_json::Value>>>,
+    in_flight: AtomicUsize,
+    max_in_flight: AtomicUsize,
 }
 
 impl ScriptedClient {
     pub fn new(steps: Vec<Step>) -> ScriptedClient {
-        ScriptedClient { steps: Mutex::new(steps.into()), requests: Mutex::new(Vec::new()) }
+        ScriptedClient {
+            steps: Mutex::new(steps.into()),
+            requests: Mutex::new(Vec::new()),
+            in_flight: AtomicUsize::new(0),
+            max_in_flight: AtomicUsize::new(0),
+        }
     }
 
     pub fn calls(&self) -> usize {
         self.requests.lock().unwrap().len()
+    }
+
+    /// Adds a step at the end of the script.
+    pub fn push(&self, step: Step) {
+        self.steps.lock().unwrap().push_back(step);
+    }
+
+    /// Calls that have started and not yet answered, and the most there ever were at once.
+    pub fn overlap(&self) -> (usize, usize) {
+        (self.in_flight.load(Ordering::SeqCst), self.max_in_flight.load(Ordering::SeqCst))
     }
 }
 
@@ -229,6 +259,16 @@ impl ModelClient for ScriptedClient {
     async fn chat(&self, messages: &[serde_json::Value]) -> Result<ModelReply, ModelError> {
         self.requests.lock().unwrap().push(messages.to_vec());
         let step = self.steps.lock().unwrap().pop_front().expect("the script ran out of steps");
+        let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        self.max_in_flight.fetch_max(now, Ordering::SeqCst);
+        let answer = self.answer(step).await;
+        self.in_flight.fetch_sub(1, Ordering::SeqCst);
+        answer
+    }
+}
+
+impl ScriptedClient {
+    async fn answer(&self, step: Step) -> Result<ModelReply, ModelError> {
         match step {
             Step::Reply(content, usage) => Ok(ModelReply { content, usage }),
             Step::Fail(error) => Err(error),
@@ -236,6 +276,10 @@ impl ModelClient for ScriptedClient {
             Step::CancelThenReply(token, content) => {
                 token.cancel();
                 Ok(ModelReply { content, usage: usage(0, 0) })
+            }
+            Step::Act(action, content, usage) => {
+                action();
+                Ok(ModelReply { content, usage })
             }
         }
     }
@@ -258,6 +302,7 @@ pub fn plain_options(max_depth: usize, cancel: CancellationToken) -> RunOptions 
         nudge: None,
         read_set: None,
         lens: None,
+        on_created: None,
     }
 }
 
@@ -348,4 +393,148 @@ pub fn scripted_openrouter(
         CancellationToken::new(),
     );
     (client, notices)
+}
+
+
+// ─── The task harness ───────────────────────────────────────────────────────
+
+/// A model client that answers from a shared script.
+pub struct SharedScript(pub Arc<ScriptedClient>);
+
+impl ModelClient for SharedScript {
+    async fn chat(&self, messages: &[serde_json::Value]) -> Result<ModelReply, ModelError> {
+        self.0.chat(messages).await
+    }
+}
+
+/// A model source over one shared script, recording the model each client was made for.
+pub struct ScriptedSource {
+    pub client: Arc<ScriptedClient>,
+    pub models: Arc<Mutex<Vec<String>>>,
+    pub has_key: bool,
+    /// The retry notice callback of each client made.
+    pub notices: Arc<Mutex<Vec<faihelpers::model::RetryNoticeFn>>>,
+}
+
+impl faihelpers::ModelSource for ScriptedSource {
+    type Client = SharedScript;
+
+    fn check(&self) -> Result<(), String> {
+        if self.has_key { Ok(()) } else { Err("OPENROUTER_API_KEY is not set".to_string()) }
+    }
+
+    fn client(
+        &self,
+        model: &str,
+        notice: faihelpers::model::RetryNoticeFn,
+        _cancel: CancellationToken,
+    ) -> Result<SharedScript, String> {
+        self.notices.lock().unwrap().push(notice);
+        self.models.lock().unwrap().push(model.to_string());
+        Ok(SharedScript(self.client.clone()))
+    }
+}
+
+/// Creates a task docmem: one node per line, two spaces of indent per level. A line
+/// "{block} Name" gives the text "{block}\nName"; a plain line is the text itself. The
+/// node is found by Name. A line may end with " :: type:name:value"; otherwise it is a task.
+pub fn build_tasks(store: &mut Store, root_id: &str, description: &str) -> Tree {
+    store.create_root(root_id, &Context::new("task_list", root_id, "2026-12-03T00:00:00.000Z")).expect("create task root");
+    let mut ids = HashMap::new();
+    let mut parents = vec![root_id.to_string()];
+    for line in description.lines().filter(|l| !l.trim().is_empty()) {
+        let indent = line.len() - line.trim_start().len();
+        parents.truncate(indent / 2 + 1);
+        let (body, context) = match line.trim().split_once(" :: ") {
+            Some((body, context)) => {
+                let parts: Vec<&str> = context.splitn(3, ':').collect();
+                (body, Context::new(parts[0], parts[1], parts[2]))
+            }
+            None => (line.trim(), Context::new("task", "", "")),
+        };
+        let (name, text) = match body.strip_prefix('{').and_then(|b| b.split_once("} ")) {
+            Some((block, name)) => (name, format!("{{{block}}}\n{name}")),
+            None => (body, body.to_string()),
+        };
+        let parent = parents.last().expect("a parent at this depth").clone();
+        let node = store.create_node(Placement::AppendChild, &parent, &text, &context).expect("build node");
+        assert!(ids.insert(name.to_string(), node.id.clone()).is_none(), "duplicate name {name:?}");
+        parents.push(node.id);
+    }
+    Tree { root: root_id.to_string(), ids }
+}
+
+/// A supervisor over a store, a scripted model and an event recorder.
+pub struct Rig {
+    pub memory: Arc<Mutex<Memory>>,
+    pub supervisor: Arc<faihelpers::Supervisor<ScriptedSource>>,
+    pub client: Arc<ScriptedClient>,
+    pub models: Arc<Mutex<Vec<String>>>,
+    pub events: Arc<Mutex<Vec<faihelpers::HarnessEvent>>>,
+    pub notices: Arc<Mutex<Vec<faihelpers::model::RetryNoticeFn>>>,
+}
+
+pub fn rig(store: Store, steps: Vec<Step>) -> Rig {
+    rig_with_key(store, steps, true)
+}
+
+pub fn rig_with_key(store: Store, steps: Vec<Step>, has_key: bool) -> Rig {
+    let memory = Arc::new(Mutex::new(Memory::new(store)));
+    let client = Arc::new(ScriptedClient::new(steps));
+    let models = Arc::new(Mutex::new(Vec::new()));
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = events.clone();
+    let reporter: faihelpers::Reporter = Arc::new(move |event| sink.lock().unwrap().push(event));
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    let source = ScriptedSource { client: client.clone(), models: models.clone(), has_key, notices: notices.clone() };
+    let supervisor = Arc::new(faihelpers::Supervisor::new(memory.clone(), source, step_clock(), reporter));
+    Rig { memory, supervisor, client, models, events, notices }
+}
+
+impl Rig {
+    /// Starts a session with model "test/model" and runs it to its end.
+    pub async fn run(&self, root: &str, budget: Option<u64>) {
+        let handle = self.supervisor.start(root, "test/model", budget).expect("start");
+        handle.await.expect("the session task");
+    }
+
+    /// Yields until the script has received this many calls.
+    pub async fn until_calls(&self, calls: usize) {
+        while self.client.calls() < calls {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    pub fn node(&self, id: &str) -> Node {
+        self.memory.lock().unwrap().store.require(id).expect("node")
+    }
+
+    pub fn state(&self, id: &str) -> faihelpers::StateBlock {
+        faihelpers::task_state::parse_task_state(&self.node(id).text).state
+    }
+
+    pub fn children(&self, id: &str) -> Vec<Node> {
+        self.memory.lock().unwrap().store.children(id).expect("children")
+    }
+
+    /// The log lines, without their times.
+    pub fn log(&self) -> Vec<String> {
+        self.supervisor.log_lines().into_iter().map(|l| l.line).collect()
+    }
+
+    /// The texts of every user-role message in the request of the given call.
+    pub fn request_texts(&self, call: usize) -> Vec<String> {
+        self.client.requests.lock().unwrap()[call]
+            .iter()
+            .filter_map(|m| m["content"].as_str().map(str::to_string))
+            .collect()
+    }
+}
+
+/// The ledger keys and status of a block, as (key, value) pairs in a fixed order.
+pub fn ledger(state: &faihelpers::StateBlock) -> Vec<(String, String)> {
+    ["status", "attempts", "failures", "tokens_in", "tokens_out"]
+        .iter()
+        .map(|k| (k.to_string(), state.get(k).unwrap_or("-").to_string()))
+        .collect()
 }

@@ -132,6 +132,7 @@ Nodes have no type field. They are told apart by context. Context conventions in
 | nudge | (message function, limit) or none | Reply to a tool-less response. |
 | read_set | list of node ids or none | None: every non-chat docmem is shown. |
 | lens | root id or none | A docmem shown as a system prompt. |
+| on_created | hook or none | Told of each docmem a worker creates that joins the read-set; the harness records it on the task root. |
 
 Result: `reason` (finish, suspend, no_commands, depth_limit, budget), `summary`, `final_response`, `work_done` (a command other than suspend or finish succeeded), `usage` (summed over the run). A cancelled run and a failed model call end the run with an error instead; the usage so far is still readable.
 
@@ -216,7 +217,7 @@ Other keys are carried along untouched.
 - **One chat test.** Whether a docmem is a chat is decided in one place, by its root's context type.
 - **No automatic summaries.** The agent loop never creates a summary node. Chat history is compressed only when an agent or the user adds a summary.
 - **Sequential tasks.** A harness runs one task at a time.
-- **One harness run.** At most one harness is started in the process, whatever the number of task docmems. **[D, unbuilt]**
+- **One harness run.** At most one harness is started in the process, whatever the number of task docmems.
 - **One chat run.** At most one chat run is active. A chat run and a harness run may be active together. **[D, unbuilt]**
 - **Write ownership by node.** While a task runs: the harness writes only that task's state block and the task root's `read` key; the worker owns every other write it makes through commands; the user may append new task nodes under the task root. A node's hash does not cover its siblings or children, so these writers do not collide.
 - **Harness status wins.** The status the harness writes when a run ends replaces any status the worker wrote.
@@ -859,7 +860,7 @@ ids = [task root] + the read key of the task + the read key of each ancestor up 
 duplicates removed, first occurrence kept
 when a worker's docmem_create succeeds and the created id is not already in the running read-set:
     add it to the running read-set at once, and append it to the task root's read key
-the id used is the one the command created, after trimming                                    [D, unbuilt]
+the id used is the one the command created, after trimming
 ```
 A node named in a read-set is expanded even when it lies under a summary.
 
@@ -894,7 +895,7 @@ a task that vanished during its run is logged and skipped
 ```
 
 ### Ledger restore
-*Serves: G-1.* [D, unbuilt] A worker may rewrite its task text and drop the state block.
+*Serves: G-1.* [D] A worker may rewrite its task text and drop the state block.
 ```
 when a run ends, any of attempts, failures, chat, tokens_in, tokens_out missing from the re-read block
 is put back with the value the harness held when the run started, and a line is logged
@@ -914,6 +915,8 @@ reset stale running task <id> to queued
 warning: malformed state block on <id>; treating as empty
 stop requested
 <error text>; retrying in <n>s
+restored <keys> on <id> from the start of its run                          [P] keys comma-separated, in ledger order
+harness error: <message>                                                    [P] a store failure or an unreadable counter; the harness stops
 ```
 
 ### Fold
@@ -932,10 +935,11 @@ at start, before selecting: every task whose status is running becomes queued, w
 *Serves: G-1, Steerable.* [D]
 ```
 start(root, model, budget): refuse if a harness is started, if the key is unset, if model is empty, or if root is not a task docmem
-    model and budget are fixed for the session; to change either, stop and start again                [D, unbuilt]
+    model and budget are fixed for the session; to change either, stop and start again
     spent = 0; state = started; reset stale running tasks; select and run until an outcome stops it
     or nothing is eligible; then state = stopped
 stop: cancel the run; the model call in flight is abandoned; the task ends as aborted; state = stopped
+      once the session has ended, so no start is accepted while it unwinds              [P]
 ```
 
 ### Token ledger and session budget

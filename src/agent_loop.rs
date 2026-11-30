@@ -1,7 +1,8 @@
 //! The agent loop: one run over one chat docmem, cycling model calls and command
 //! execution until a terminator, a tool-less reply, a limit, a cancel or a failure.
 
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::fmt;
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 use regex::Regex;
 use thiserror::Error;
@@ -45,6 +46,19 @@ pub struct Nudge {
     pub limit: usize,
 }
 
+/// Called under the memory lock when a docmem the worker created joins the running
+/// read-set, with the created id.
+#[derive(Clone)]
+pub struct CreatedHook(pub Arc<CreatedFn>);
+
+pub type CreatedFn = dyn Fn(&mut Memory, &str) -> Result<(), StoreError> + Send + Sync;
+
+impl fmt::Debug for CreatedHook {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("CreatedHook")
+    }
+}
+
 /// Every option of a run; none has a default.
 #[derive(Debug, Clone)]
 pub struct RunOptions {
@@ -60,6 +74,8 @@ pub struct RunOptions {
     pub read_set: Option<Vec<String>>,
     /// A docmem shown as a system prompt.
     pub lens: Option<String>,
+    /// Told of each docmem that joins the read-set; meaningful only with a read-set.
+    pub on_created: Option<CreatedHook>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,7 +188,7 @@ impl Run<'_> {
                 return Ok(self.end(Reason::Budget, None, final_response));
             }
             final_response = self.call_model(client).await?;
-            match self.execute(router, &final_response) {
+            match self.execute(router, &final_response)? {
                 Execution::Cancelled => return Err(RunError::Cancelled),
                 Execution::ToolLess => {
                     tool_less += 1;
@@ -232,9 +248,32 @@ impl Run<'_> {
         Ok(reply.content)
     }
 
-    fn execute(&self, router: &mut Router, response: &str) -> Execution {
-        let cancel = &self.options.cancel;
-        let mut memory = self.lock();
-        execute_response(response, router, &mut memory.workspace(), &|| cancel.is_cancelled())
+    fn execute(&mut self, router: &mut Router, response: &str) -> Result<Execution, RunError> {
+        let cancel = self.options.cancel.clone();
+        let shared = self.memory;
+        let mut memory = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let execution = execute_response(response, router, &mut memory.workspace(), &|| cancel.is_cancelled());
+        if let Execution::Replied(reply) = &execution {
+            for id in &reply.created_roots {
+                self.join_read_set(&mut memory, id)?;
+            }
+        }
+        Ok(execution)
+    }
+
+    /// A docmem the worker created joins the running read-set at once, when it is not
+    /// already there; the hook hears of it. Without a read-set every docmem is shown already.
+    fn join_read_set(&mut self, memory: &mut Memory, id: &str) -> Result<(), RunError> {
+        let Some(read_set) = self.view.read_set.as_mut() else {
+            return Ok(());
+        };
+        if read_set.iter().any(|r| r == id) {
+            return Ok(());
+        }
+        read_set.push(id.to_string());
+        if let Some(hook) = &self.options.on_created {
+            (hook.0)(memory, id)?;
+        }
+        Ok(())
     }
 }
