@@ -35,3 +35,7 @@ down:
         fi; \
         rm -f "{{pidfile}}"; \
     fi
+
+# Run the Rust test suite
+cc-test:
+    cargo test

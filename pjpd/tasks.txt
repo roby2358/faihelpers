@@ -1,23 +1,3 @@
-Priority:   95
-Status: ToDo
-ID: rs-store-4phs
-Created: 2026-11-30T02:04:08Z
-Updated: 2026-11-30T02:58:15Z
-
-Create the Rust crate and the docmem node store.
-
-Goal: a tested SQLite-backed store for docmem nodes that the rest of the service builds on.
-
-Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
-
-The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
-
-Build: Cargo.toml at the repository root (package name faihelpers; dependencies rusqlite with the bundled feature, sha2, rand, thiserror, serde); add target/ to .gitignore. src/lib.rs plus a store module that opens a database file (or in-memory for tests), creates the nodes table (id primary key, parent_id, text, order_value, token_count, context_type, context_name, context_value, readonly, hash, created_at, updated_at) with an index on (parent_id, order_value), and implements the single-node rules from ONTOLOGY: node ids (random, "last" refused), hash formula, token estimate, create root, append child, insert before/after with order interpolation, find and require, children sorted by order, all roots, update content and update context with optimistic locking (UPDATE ... WHERE id = ? AND hash = ? RETURNING id; a lost race is an OptimisticLock error), readonly refusal. No default parameter values and no optional parameters; errors are a typed enum, never panics. A justfile recipe cc-test runs cargo test.
-
-Done when: cargo test passes; each rule built here has tests in tests/R-n/main.rs for its CRITERIA row; the coverage test exists (it parses docs/CRITERIA.md and checks the tests/R-n directories and the four Instrument forms) and passes; the covered rows read "automated".
-
-Decided: there is no open-or-create. Reading a root that does not exist is an error, and a docmem is created only by the explicit create-root operation, which refuses an empty id and the id "last". The 24-character context limit is not enforced in the store.
-----
 Priority:   94
 Status: ToDo
 ID: rs-treeops-fzvd

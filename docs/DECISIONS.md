@@ -29,6 +29,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** reasoning from the operations in `browser/js/docmem_tools`; nothing measured.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: the node store in `src/store.rs` keeps every node in one SQLite table through one connection.
 
 ### D-4 Rust, with axum and rusqlite — *Decided*
 - **Alternatives:** sqlx in place of rusqlite; actix-web in place of axum.
@@ -36,6 +37,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none measured.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built in part: the crate uses rusqlite with bundled SQLite; axum is not yet in use.
 
 ### D-5 Every store operation is one transaction, in WAL mode — *Decided*
 - **Alternatives:** the fuller design once specified (isolation levels, snapshot reads, retry policy); no transactions, as the browser version runs.
@@ -44,6 +46,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - before 2026-07 — a full atomicity specification was written for SQLite; none of it was built, because the store became DuckDB WASM with auto-commit.
   - 2026-11-30 — reduced form decided; unbuilt.
+  - 2026-11-30 — built in part: the store opens in WAL mode and create node, with any renumbering it needs, is one transaction; the multi-row rules are not built.
 
 ### D-6 Optimistic locking is kept — *Decided*
 - **Alternatives:** keep the hash but stop comparing it; drop the hash.
@@ -52,6 +55,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - before 2026-07 — built in the browser version as a SHA-512 compare-and-swap.
   - 2026-11-30 — kept for the service; unbuilt there.
+  - 2026-11-30 — built in the service: updates are `UPDATE ... WHERE id = ? AND hash = ? RETURNING id`, and a lost race is an `OptimisticLock` error saying whether the node was deleted or changed.
 
 ### D-7 The hash covers parent, context, text and order, and not readonly — *Decided*
 - **Alternatives:** include readonly; include timestamps.
@@ -59,6 +63,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - before 2026-07 — built.
+  - 2026-11-30 — built in the service with the same formula.
 
 ### D-8 Docmems are created only explicitly — *Decided*
 - **Alternatives:** open-or-create, where naming a root id brings it into being.
@@ -67,6 +72,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-09-12 — `docmem_create` refuses an id that already names a docmem.
   - 2026-11-30 — extended: reading a missing root is an error everywhere, and an empty root id is refused; unbuilt. The browser version still creates a root whenever one is opened by id.
+  - 2026-11-30 — built in the store: there is no open-or-create; create root refuses "", `last` and a taken id, and reading or appending to a missing root is an error.
 
 ### Node model
 
@@ -91,6 +97,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** Modeled by: the arithmetic claim in the earlier spec that this allows about three times as many sequential inserts as the midpoint before floating-point precision runs out (unverified).
 - **History:**
   - before 2026-07 — built.
+  - 2026-11-30 — built in the service.
 
 ### D-12 Tokens are estimated as characters divided by CHARS_PER_TOKEN — *Decided*
 - **Alternatives:** a real tokenizer.
@@ -99,6 +106,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - before 2026-07 — built, counting UTF-16 units because that is JavaScript's string length.
   - 2026-11-30 — the service counts Unicode characters; unbuilt.
+  - 2026-11-30 — built in the service, counting Unicode characters.
 
 ### D-13 A node is always shown as its metadata line followed by its text — *Decided*
 - **Alternatives:** a labelled field list per node (id, parent, order, token count) with separators.
@@ -114,6 +122,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - before 2026-07 — built.
   - 2026-11-30 — confirmed as the intended protection.
+  - 2026-11-30 — built in the service store: update content and update context refuse a readonly node.
 
 ### D-15 The context length limit applies to agent commands only — *Decided*
 - **Alternatives:** enforce 24 characters and a non-empty type in the store for every writer.
@@ -187,6 +196,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — proposed and accepted the same day; unbuilt.
+  - 2026-11-30 — built: the schema declares the key and the store turns enforcement on for its connection.
 
 ### D-24 Siblings are renumbered when an order gap runs out — *Decided*
 - **Alternatives:** leave equal orders to sort unpredictably, as the browser version does; refuse the insert.
@@ -194,6 +204,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none measured; how many inserts exhaust a gap has not been counted.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built for create node; move and copy are not built.
 
 ### D-25 An imported node whose id is already taken gets a new id — *Decided*
 - **Alternatives:** fail the import and name the id; give every imported interior node a new id.

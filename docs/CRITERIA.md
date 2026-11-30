@@ -8,31 +8,31 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 
 | ID | Rule or invariant | Given | Expect | Instrument |
 |---|---|---|---|---|
-| R-1 | Global ids | Two docmems; a node id from the second passed to update content with no docmem named | The node in the second docmem is updated | not yet covered |
-| R-2 | Reserved id | Create root and TOML import given the id `last`; many generated ids | Both refuse; no generated id is `last`; no node with that id exists | not yet covered |
+| R-1 | Global ids | Two docmems; a node id from the second passed to update content with no docmem named | The node in the second docmem is updated | automated |
+| R-2 | Reserved id | Create root and TOML import given the id `last`; many generated ids | Both refuse; no generated id is `last`; no node with that id exists | automated |
 | R-3 | Tree shape | Any sequence of create, move, copy, add summary, delete and import | Every non-root has an existing parent; every parent chain ends at a root without repeating | not yet covered |
-| R-4 | Hash formula | A node; then a change to each hashed field in turn; then a change to readonly and to updated_at alone | Hash equals Base64 SHA-512 of the pipe-joined fields; it changes with each hashed field and not with readonly or timestamps | not yet covered |
-| R-5 | Readonly | A readonly node: update content, update context, then move, copy, add summary over it, delete | The two updates fail naming the node and change nothing; the other four succeed | not yet covered |
-| R-6 | Context never null | Node creation by every path with a context field missing | Refused; empty strings are accepted for name and value | not yet covered |
-| R-7 | Sibling order | Children inserted in mixed order with before, after and append | children() returns them ascending by order_value | not yet covered |
+| R-4 | Hash formula | A node; then a change to each hashed field in turn; then a change to readonly and to updated_at alone | Hash equals Base64 SHA-512 of the pipe-joined fields; it changes with each hashed field and not with readonly or timestamps | automated |
+| R-5 | Readonly | A readonly node: update content, update context, then move, copy, add summary over it, delete | The two updates fail naming the node and change nothing; the other four succeed | automated |
+| R-6 | Context never null | Node creation by every path with a context field missing | Refused; empty strings are accepted for name and value | automated |
+| R-7 | Sibling order | Children inserted in mixed order with before, after and append | children() returns them ascending by order_value | automated |
 | R-8 | Summaries preserve | Add summary over a range whose nodes have children | Node count rises by exactly one; every earlier node keeps its id, text and subtree | not yet covered |
 | R-9 | Summary stands in | Expand from a root above a summary with children; expand from that summary | First: summary present, its children absent and not counted. Second: its children present | not yet covered |
 | R-10 | Atomic operations | Each multi-row rule (delete subtree, copy, add summary, TOML import, reseed) forced to fail partway | The store is identical to its state before the call | not yet covered |
-| R-11 | Explicit creation | Read, append to, or walk a root id that was never created | Error; no node is created | not yet covered |
+| R-11 | Explicit creation | Read, append to, or walk a root id that was never created | Error; no node is created | automated |
 | R-12 | Traversal only | Serialize the same tree twice | Identical output, built only from node texts | not yet covered |
-| R-13 | Schema | A fresh database file opened by the store | The nodes table and its (parent_id, order_value) index exist; journal mode is WAL; inserting a row whose parent_id names no node fails | not yet covered |
+| R-13 | Schema | A fresh database file opened by the store | The nodes table and its (parent_id, order_value) index exist; journal mode is WAL; inserting a row whose parent_id names no node fails | automated |
 | R-14 | TOML interchange format | Export of a tree with ids needing quotes, single-line and multi-line content, a readonly node | Sections follow the format: bare or quoted names, parent line, one-line escaped context, content form by rule, readonly line only when 1 | not yet covered |
-| R-15 | Node id generation | Many generated ids | Each is NODE_ID_LENGTH characters from NODE_ID_ALPHABET | not yet covered |
-| R-16 | Token estimate | Texts of length 0, 1, CHARS_PER_TOKEN and CHARS_PER_TOKEN + 1; a text of emoji | Counts 0, 1, 1, 2; each emoji counts as one character | not yet covered |
-| R-17 | Metadata line | A node with empty name and value | `id type:: updated_at`, single spaces between the three parts | not yet covered |
-| R-18 | Create root | A new id; then the same id again; then `""` | First creates a root with empty text and order 0; the other two are refused | not yet covered |
-| R-19 | Create node | Append to an empty parent and to one with children; before and after an anchor; before a root; a missing anchor | Correct parent and position each time; the last two are errors | not yet covered |
-| R-20 | Order interpolation | Before and after an anchor with and without a neighbour on that side; three inserts each after the previous one | Orders match the formula; the run of inserts stays in insertion order | not yet covered |
-| R-21 | Find and require | An existing id and a missing id | find returns the node or nothing; require returns the node or the not-found error | not yet covered |
-| R-22 | Roots and children | Several docmems created at different times | roots() lists exactly the parentless nodes by created_at | not yet covered |
-| R-23 | Optimistic lock | Two reads of a node; update through the first, then through the stale second; update of a node deleted since its read | Second update and the deleted-node update fail with OptimisticLock and change nothing | not yet covered |
-| R-24 | Update content | A writable node given new text | Text, token_count, updated_at and hash all change; other fields do not | not yet covered |
-| R-25 | Update context | A writable node given new context | The three fields, updated_at and hash change; text does not | not yet covered |
+| R-15 | Node id generation | Many generated ids | Each is NODE_ID_LENGTH characters from NODE_ID_ALPHABET | automated |
+| R-16 | Token estimate | Texts of length 0, 1, CHARS_PER_TOKEN and CHARS_PER_TOKEN + 1; a text of emoji | Counts 0, 1, 1, 2; each emoji counts as one character | automated |
+| R-17 | Metadata line | A node with empty name and value | `id type:: updated_at`, single spaces between the three parts | automated |
+| R-18 | Create root | A new id; then the same id again; then `""` | First creates a root with empty text and order 0; the other two are refused | automated |
+| R-19 | Create node | Append to an empty parent and to one with children; before and after an anchor; before a root; a missing anchor | Correct parent and position each time; the last two are errors | automated |
+| R-20 | Order interpolation | Before and after an anchor with and without a neighbour on that side; three inserts each after the previous one | Orders match the formula; the run of inserts stays in insertion order | automated |
+| R-21 | Find and require | An existing id and a missing id | find returns the node or nothing; require returns the node or the not-found error | automated |
+| R-22 | Roots and children | Several docmems created at different times | roots() lists exactly the parentless nodes by created_at | automated |
+| R-23 | Optimistic lock | Two reads of a node; update through the first, then through the stale second; update of a node deleted since its read | Second update and the deleted-node update fail with OptimisticLock and change nothing | automated |
+| R-24 | Update content | A writable node given new text | Text, token_count, updated_at and hash all change; other fields do not | automated |
+| R-25 | Update context | A writable node given new context | The three fields, updated_at and hash change; text does not | automated |
 | R-26 | Delete subtree | Delete an interior node with descendants; delete a root; delete a missing id | Node and all descendants gone, siblings untouched; the docmem is gone; error | not yet covered |
 | R-27 | Move node | Each mode; moves onto self, under a descendant, beside a root, beside own child, across docmems | Legal moves change parent, order, updated_at and hash and nothing else; each illegal move is refused with no change | not yet covered |
 | R-28 | Copy node | Copy a subtree with a readonly node, within a docmem, into another, and under one of its own descendants | New ids throughout, same shape, text, context and readonly, child order kept; the copy is finite and reflects the source as it stood | not yet covered |
@@ -51,7 +51,7 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 | R-41 | Seeding | Open a fresh store; edit the seed; reopen | The seed docmem exists after the first open; the edit is still there after the second | not yet covered |
 | R-42 | Reseed | Edit the seed and reseed it; reseed an id that is not a seed | Shipped content is back; the second call is refused | not yet covered |
 | R-43 | Transaction scope | Each writing rule observed from a second read connection while it runs | The second connection sees the state before or after, never between | not yet covered |
-| R-44 | Renumber on exhaustion | Insert after the same anchor until a computed order would equal a bound; then one more | The parent's children are renumbered ORDER_STEP apart in the same order with ids unchanged, and the new node lands in its place; a forced failure leaves no renumbering behind | not yet covered |
+| R-44 | Renumber on exhaustion | Insert after the same anchor until a computed order would equal a bound; then one more | The parent's children are renumbered ORDER_STEP apart in the same order with ids unchanged, and the new node lands in its place; a forced failure leaves no renumbering behind | automated |
 | R-45 | One chat test | A root with context_type chat_session and an id without the chat_ prefix; a root with the prefix and another context type | The first is left out of the roster and context; the second is shown | not yet covered |
 | R-46 | No automatic summaries | A run of many turns with tool rounds | The chat docmem holds only message nodes | not yet covered |
 | R-47 | Sequential tasks | A task docmem with several eligible tasks and a model client that records overlap | No two runs overlap | not yet covered |
@@ -164,4 +164,14 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 
 ## Status
 
-2026-11-30. No row is covered: the Rust service does not exist yet. The browser implementation in `browser/` has test pages for the pytool parser, the command router and the task harness, none of which belong to the rows above.
+2026-11-30. The Rust crate and its node store exist; the rows of the single-node store rules are automated. Every other row is not yet covered, and R-56 is manual only.
+
+Partial coverage:
+
+- R-2: the TOML import half is not tested; TOML import is not built.
+- R-5: only the two refused updates are tested; move, copy, add summary and delete are not built.
+- R-6: only create root and create node are tested; TOML import, the other creation path, is not built.
+- R-11: reading and appending are tested; walking a missing root is not, since the preorder walk is not built.
+- R-6: a missing context field cannot be written through the store's API, so the refusal is tested at the database (NOT NULL) only.
+- R-13: foreign-key enforcement is shown on a second connection with the pragma set; the store's own connection setting is not observed directly.
+- R-44: renumbering is tested for create node only; move and copy are not built.

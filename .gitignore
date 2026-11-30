@@ -80,3 +80,6 @@ pjpd/bak
 .server.pid
 toml/*
 !toml/house-style.toml
+
+# Rust build output
+target/

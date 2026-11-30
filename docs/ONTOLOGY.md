@@ -68,7 +68,7 @@ Nodes have no type field. They are told apart by context. Context conventions in
 
 ### Store
 
-*Serves: Durable.* **[D, unbuilt]** One SQLite database file holding every node of every docmem in one table, written through a single connection.
+*Serves: Durable.* **[D]** One SQLite database file holding every node of every docmem in one table, written through a single connection.
 
 ### Focus registry
 
@@ -210,7 +210,7 @@ Other keys are carried along untouched.
 - **Summaries preserve.** Adding a summary deletes nothing: the summarized nodes become the summary's children with their subtrees intact.
 - **Summary stands in.** Expansion never descends into a summary node other than its start node.
 - **Atomic operations.** **[D, unbuilt]** Every store operation either completes or leaves the store as it was.
-- **Explicit creation.** **[D, unbuilt]** A docmem exists only after an explicit create. Reading a root that does not exist is an error and creates nothing.
+- **Explicit creation.** A docmem exists only after an explicit create. Reading a root that does not exist is an error and creates nothing.
 - **Traversal only.** Serializing a docmem is a tree walk; it generates no text.
 - **One chat test.** Whether a docmem is a chat is decided in one place, by its root's context type. **[D, unbuilt]**
 - **No automatic summaries.** The agent loop never creates a summary node. Chat history is compressed only when an agent or the user adds a summary.
@@ -228,7 +228,7 @@ Other keys are carried along untouched.
 
 ## 3 Storage and interchange
 
-### Schema [D, unbuilt]
+### Schema [D]
 
 *Serves: Durable.*
 
@@ -277,7 +277,7 @@ root ids are chosen by the creator; refuse "" and "last"
 ```
 token_count = ceil(length(text) / CHARS_PER_TOKEN); 0 for empty text
 ```
-**[D, unbuilt]** Length is the number of Unicode characters.
+Length is the number of Unicode characters.
 
 ### Metadata line
 *Serves: Plain.* [D] The one way a node is identified in text, wherever it appears.
@@ -287,7 +287,7 @@ metadata line  = id + " " + context string + " " + updated_at
 ```
 
 ### Create root
-*Serves: G-2.* [D, unbuilt]
+*Serves: G-2.* [D]
 ```
 refuse if id is "", "last", or names an existing node
 insert node(id, parent=null, text="", order=0, context as given)
@@ -313,7 +313,7 @@ no next sibling (after):      order = anchor.order + ORDER_STEP
 ```
 
 ### Renumber on exhaustion
-*Serves: Durable.* [D, unbuilt] Repeated inserts into one gap shrink it until floating-point precision runs out.
+*Serves: Durable.* [D] Repeated inserts into one gap shrink it until floating-point precision runs out.
 ```
 if a computed order equals either of its bounds:
     set that parent's children to ORDER_STEP, 2 * ORDER_STEP, ... in their current order
