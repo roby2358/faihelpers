@@ -7,10 +7,10 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 
-use super::protocol::{error_text, node_json, nodes_json, state_name};
+use super::protocol::{error_text, node_json, nodes_json, state_name, task_node_json};
 use super::Server;
 use crate::commands::{mode, search_mode};
-use crate::harness::is_task;
+use crate::harness::{is_task, is_task_docmem};
 use crate::model::ModelSource;
 use crate::node::{Context, Node};
 use crate::persist::TextMode;
@@ -74,6 +74,7 @@ pub fn table<S: ModelSource>() -> HashMap<&'static str, Handler<S>> {
         command("tasks.requeue", tasks_requeue::<S>),
         command("tasks.move", tasks_move::<S>),
         command("tasks.delete", tasks_delete::<S>),
+        command("tasks.tree", tasks_tree::<S>),
         command("tasks.status", tasks_status::<S>),
         command("tasks.log", tasks_log::<S>),
     ])
@@ -453,6 +454,16 @@ fn tasks_move<S: ModelSource>(server: &Server<S>, args: TaskMove) -> Outcome {
 fn tasks_delete<S: ModelSource>(server: &Server<S>, args: Id) -> Outcome {
     server.supervisor.delete_task(&args.id)?;
     Ok(Value::Null)
+}
+
+fn tasks_tree<S: ModelSource>(server: &Server<S>, args: Root) -> Outcome {
+    let memory = server.lock_memory();
+    let root = require_root(&memory.store, &args.root)?;
+    if !is_task_docmem(&root) {
+        return Err(format!("{} is not a task docmem", args.root));
+    }
+    let nodes = memory.store.nodes(&args.root).map_err(error_text)?;
+    Ok(Value::Array(nodes.iter().map(|n| if is_task(n) { task_node_json(n) } else { node_json(n) }).collect()))
 }
 
 fn tasks_status<S: ModelSource>(server: &Server<S>, _: NoArgs) -> Outcome {

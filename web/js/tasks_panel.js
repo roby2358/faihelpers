@@ -86,7 +86,7 @@ async function fetchStatus() {
 
 const fetchTree = coalesce(async () => {
     const root = selectedRootId;
-    const fetched = root ? await run('tree.get', { root }) : [];
+    const fetched = root ? await run('tasks.tree', { root }) : [];
     if (root === selectedRootId && fetched !== undefined) nodes = fetched;
     renderTree();
 });
@@ -149,10 +149,16 @@ function summaryRow(row, stateEl, textEl, node) {
     });
 }
 
+/** The state as the {key=value, ...} block it was sent from. */
+function blockText(state) {
+    const pairs = Object.entries(state).map(([key, value]) => `${key}=${value}`);
+    return `{${pairs.join(', ')}}`;
+}
+
 function taskRow(row, stateEl, textEl, actions, node) {
     const lens = node.context_name ? ` lens=${node.context_name}` : '';
-    stateEl.textContent = `${node.id}${lens}`;
-    textEl.textContent = shorten(node.text, TEXT_PREVIEW);
+    stateEl.textContent = `${node.id}${lens} ${blockText(node.state)}`;
+    textEl.textContent = shorten(node.instruction, TEXT_PREVIEW);
     row.addEventListener('click', () => { selectedNodeId = node.id; renderTree(); });
     actions.append(
         button('edit', 'Edit instruction and state block', () => editTask(node)),

@@ -286,6 +286,20 @@ Allow adding tasks to the task docmem while the task harness is running. Add a t
 ----
 Priority:   86
 Status: Done
+ID: task-rows-bjb6
+Created: 2026-11-30T07:05:01Z
+Updated: 2026-11-30T07:20:29Z
+
+Show a task's state and its instruction separately in the Tasks tab of the web UI, without the page parsing state blocks.
+
+Goal: a task row reads as it did in the browser version: the state block on one side, the instruction text on the other. Today web/js/tasks_panel.js shows the node text as sent, with the {key=value} block and the instruction run together, because the client contract in docs/ONTOLOGY.md forbids the page from parsing state blocks.
+
+Design: add a server command tasks.tree with argument root that returns the task docmem's nodes in preorder like tree.get, each task node carrying two extra fields computed by the server with the existing state-block code in src/task_state.rs: state (an object of the block's keys and values, in block order) and instruction (the text after the block). Summary and other nodes carry neither field. The Tasks tab calls tasks.tree in place of tree.get and renders the state as the block text and the instruction beside it, shortened as now. Add the command to the Commands table in docs/ONTOLOGY.md, a CRITERIA R-row with the next free id owning tests/R-n/main.rs, and a DECISIONS History line under the decision about grouped socket commands.
+
+Done when: cargo test passes with the new row automated; just cc-ui-check passes and asserts that a task row shows its instruction without the state block inside the instruction text.
+----
+Priority:   86
+Status: Done
 ID: svc-cutover-68hg
 Created: 2026-11-30T02:04:09Z
 Updated: 2026-11-30T07:04:45Z

@@ -1082,6 +1082,7 @@ Every command re-checks its own legality; an illegal one returns `ok: false` and
 | tasks.requeue | id | node | |
 | tasks.move | id, direction | node | direction is up or down, among siblings |
 | tasks.delete | id | | |
+| tasks.tree | root | nodes in preorder | like tree.get, for a task docmem; each task node also carries state (an object of its state block's keys and values, in block order, empty when the block is missing or unreadable) and instruction (the text after the block); other nodes carry neither |
 | tasks.status | | {state, root, current, model, budget, spent} | |
 | tasks.log | | lines | the recent log lines |
 
@@ -1104,7 +1105,7 @@ Every client receives every event. There is one user, so nothing is filtered.
 
 ### Client contract
 
-The client may call the commands and read the events, nothing else. It does not compute orders, hashes, token counts, eligibility or state blocks; it shows what it is sent.
+The client may call the commands and read the events, nothing else. It does not compute orders, hashes, token counts, eligibility or state blocks; it shows what it is sent. A task row shows the state object and the instruction that tasks.tree sends, never the node text split by the page.
 
 ## 8 How it is used, and abused
 

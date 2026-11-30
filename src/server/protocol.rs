@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 
 use crate::agent_loop::RequestStats;
 use crate::node::Node;
+use crate::task_state::{instruction_text, parse_block, BlockParse};
 use crate::supervisor::{HarnessState, HarnessStatus, LogLine};
 
 /// A readable client message.
@@ -62,6 +63,19 @@ pub fn node_json(node: &Node) -> Value {
         "context_value": node.context_value,
         "readonly": node.readonly as i64,
     })
+}
+
+/// A task node as it is sent, with state (the block's keys and values, in block order; empty
+/// when the text has no readable block) and instruction (the text after the block).
+pub fn task_node_json(node: &Node) -> Value {
+    let mut sent = node_json(node);
+    let state: serde_json::Map<String, Value> = match parse_block(&node.text) {
+        BlockParse::Pairs(block) => block.pairs().iter().map(|(k, v)| (k.clone(), json!(v))).collect(),
+        BlockParse::Missing | BlockParse::Malformed => serde_json::Map::new(),
+    };
+    sent["state"] = Value::Object(state);
+    sent["instruction"] = json!(instruction_text(&node.text));
+    sent
 }
 
 pub fn nodes_json(nodes: &[Node]) -> Value {

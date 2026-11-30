@@ -86,6 +86,13 @@ async function checkTasks() {
     const ids = await page.locator('.task-row').evaluateAll((rows) => rows.map((r) => r.dataset.id));
     if (ids.length !== 2) throw new Error(`expected two task rows, found ${ids.length}`);
 
+    // A task row shows the state block on one side and the instruction alone on the other.
+    const firstRow = page.locator(`.task-row[data-id="${ids[0]}"]`);
+    const rowInstruction = await firstRow.locator('.task-row-text').textContent();
+    if (rowInstruction !== 'First task') throw new Error(`the instruction cell reads "${rowInstruction}", not the instruction alone`);
+    const rowState = await firstRow.locator('.task-row-state').textContent();
+    if (!rowState.includes('{status=queued}')) throw new Error(`the state cell does not show the block: "${rowState}"`);
+
     await page.click('#tasks-start-btn');
     // Each task folds under a summary of its own, shown collapsed; opening it shows the task.
     await page.waitForFunction(() => document.querySelectorAll('.task-row.summary.done').length === 2);

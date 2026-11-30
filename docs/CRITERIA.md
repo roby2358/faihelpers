@@ -145,6 +145,7 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 | R-133 | One chat run | A chat send during a harness run; a second chat send during a chat run | The first runs alongside the harness; the second gets an error reply | automated |
 | R-134 | Event chat_error | A chat run ends on a model error; one reaches the turn limit; one is stopped by chat.stop | The first two send chat_error with chat and message to every client, then chat_status with working false; the stopped run sends no chat_error | automated |
 | R-135 | Own page only | A connection to /ws with no Origin, with the service's own origin by 127.0.0.1 and by localhost, with another site's origin, another port's origin and the origin "null"; a request for /ws and for / with another Host; a Config formatted with {:?} | No Origin and the own origins upgrade; every other Origin and every other Host gets 403; the Debug text holds "<set>" or "<unset>" and never the key | automated |
+| R-136 | Command tasks.tree | The command over the socket for a task docmem holding tasks with and without extra state keys and a summary node; for a root that is not a task docmem; with a missing argument | The nodes in the order tree.get gives, each task node with state in block order and instruction after the block, the root and summary with neither; an error reply and no change in the other cases | automated |
 
 ## U — UI
 
@@ -173,7 +174,7 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 Partial coverage:
 
 - U-1: the model is the `ui_fixture` script, so the retry notice is sent by the script's client rather than produced by a failing request.
-- U-2 (manual): the browser check covers creating and selecting a task docmem, adding two tasks, Start (with no budget typed; the budget field is not exercised), both tasks folding as done in the tree, the tokens spent on the status line, and the log streamed by events and refetched with tasks.log after a reload. Adding during a run, Stop and the hand edits are not in the script, because the scripted tasks finish at once.
+- U-2 (manual): the browser check covers creating and selecting a task docmem, adding two tasks, Start (with no budget typed; the budget field is not exercised), each task row showing its instruction alone and its state block apart before Start, both tasks folding as done in the tree, the tokens spent on the status line, and the log streamed by events and refetched with tasks.log after a reload. Adding during a run, Stop and the hand edits are not in the script, because the scripted tasks finish at once.
 - U-4: the browser check drives every form of the Docmem tab once on a fresh docmem (create, append, insert before and after, collapse, find, context edit, move, copy, summary, delete) and the content edit from the ✎ button on an imported docmem; it does not try the refusals, a move or copy in each mode, or a summary over a range with children.
 - U-5: the browser check loads `toml/house-style.toml`, saves it and finds an edit in the download, dumps all, uploads a text file by lines and by paragraphs, removes a docmem, and reseeds `root-prompt` after editing it; the confirmation dialogs are accepted and never declined.
 - U-6 (manual): the script uses one window, so a second window's live updates are not exercised.

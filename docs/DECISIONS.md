@@ -568,6 +568,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-11-30 — decided; unbuilt.
   - 2026-11-30 — built: every command of the ONTOLOGY table, each with its own R-row and test directory (R-87 to R-123, R-132).
+  - 2026-11-30 — added tasks.tree (R-136): the Tasks tab shows a task's state block and instruction apart, and the client contract forbids it to parse state blocks, so the server sends state and instruction beside the node text.
 
 ### D-65 Small rules accepted after the independent check: parse errors give line and column; model and budget fixed per session; read-set uses the created id; chat send errors are explicit — *Decided*
 - **Alternatives:** the browser behaviour in each case: no position in parse errors, the model re-read before every task, the untrimmed id added to the read-set, silent refusal of an empty or overlapping chat send.
