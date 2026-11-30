@@ -20,6 +20,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none measured.
 - **History:**
   - 2026-11-30 — decided; unbuilt. Until now the system has been a browser-only app.
+  - 2026-11-30 — built: `src/main.rs` runs one local process (`server::launch`) that owns the store, the runs and the clients.
 
 ### Storage
 
@@ -38,6 +39,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-11-30 — decided; unbuilt.
   - 2026-11-30 — built in part: the crate uses rusqlite with bundled SQLite; axum is not yet in use.
+  - 2026-11-30 — built: the service binary serves HTTP and the WebSocket with axum, static files with tower-http.
 
 ### D-5 Every store operation is one transaction, in WAL mode — *Decided*
 - **Alternatives:** the fuller design once specified (isolation levels, snapshot reads, retry policy); no transactions, as the browser version runs.
@@ -459,6 +461,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: `/ws` carries every command, reply and event; HTTP serves only `web/`. Commands are one table keyed by name (`src/server/dispatch.rs`).
 
 ### D-52 One run at a time, resumed by hand — *Decided*
 - **Alternatives:** resuming a run automatically after a restart; several task docmems running at once.
@@ -467,6 +470,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-11-30 — decided; unbuilt.
   - 2026-11-30 — one harness per process built: `supervisor::Supervisor` holds at most one started harness and refuses a second start. Resuming by hand belongs to the server.
+  - 2026-11-30 — resumed by hand built: the server starts no run at launch; a task left running stays so until a start resets it (R-53).
 
 ### D-53 The port keeps today's behaviour, plus what the database gives for free — *Decided*
 - **Alternatives:** strict parity; taking open redesigns (status in context, a command registry) during the port.
@@ -488,6 +492,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: `FAIHELPERS_DB` and `FAIHELPERS_PORT` are required with no defaults and no flags; `.env` is read with dotenvy; `.env.example` is committed.
 
 ### D-56 Autosave snapshots — *Decided*
 - **Alternatives:** none at the time; full persistence of the live database.
@@ -519,6 +524,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: the chat docmem `chat_session` is deleted and recreated on chat.start.
 
 ### D-60 A chat run may happen alongside a harness run — *Decided*
 - **Alternatives:** refusing one while the other is active.
@@ -526,6 +532,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: a chat run and a harness run are separate tasks owned by the server; one chat run at a time (R-133).
 
 ### D-61 A chat run can be stopped — *Decided*
 - **Alternatives:** no stop, as in the browser version.
@@ -533,6 +540,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: chat.stop cancels the chat run's token, which abandons its model call in flight (R-132).
 
 ### D-62 Recent harness log lines are kept in memory — *Decided*
 - **Alternatives:** a log docmem; keeping nothing.
@@ -548,6 +556,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: docmem.delete refuses only the task docmem of the started harness.
 
 ### D-64 Socket commands are named in groups, one per UI action — *Decided*
 - **Alternatives:** a few coarse commands with an action field.
@@ -555,6 +564,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: every command of the ONTOLOGY table, each with its own R-row and test directory (R-87 to R-123, R-132).
 
 ### D-65 Small rules accepted after the independent check: parse errors give line and column; model and budget fixed per session; read-set uses the created id; chat send errors are explicit — *Decided*
 - **Alternatives:** the browser behaviour in each case: no position in parse errors, the model re-read before every task, the untrimmed id added to the read-set, silent refusal of an empty or overlapping chat send.
@@ -564,9 +574,26 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-11-30 — decided; unbuilt.
   - 2026-11-30 — built in part: a pytool parse error now reads `line <l>, column <c>: expected <tokens> but found <char or end of input>`. The other three rules belong to the harness and chat tasks.
   - 2026-11-30 — built in part: model and budget fixed per session (given at start, held by the session); the read-set uses the id `docmem_create` created, after trimming. Chat send errors remain for the chat task.
+  - 2026-11-30 — built: chat.send refuses an empty message ("the message is empty") and a send during a chat run ("a chat run is active") with error replies.
+
+### D-67 Interface details filled in while building the server — *Proposed*
+- **Alternatives:** for each, leaving it unstated: `chat.start` during a chat run deleting the chat under the run; extra or missing arguments ignored or defaulted; a root creation sending only one of its two events; `readonly` sent as a boolean; the user-facing chat id chosen freshly per start.
+- **Why:** each is a case the ONTOLOGY interface left open that the server had to decide. Refusing a chat start during a run protects the run's chat; strict arguments keep every call shape explicit, as no-defaults asks; a store-level report of every write is the one place that sees writes from clients, chat runs, the harness and hand edits alike; `readonly` follows the stored 0 or 1; `chat_session` is the browser's id.
+- **Evidence:** none.
+- **History:**
+  - 2026-11-30 — proposed and built with the server.
+
+### D-68 A failed chat run is reported to clients as a chat_error event — *Proposed*
+- **Alternatives:** the server's stderr only, so the page never learns of the failure; recording the error as a chat message, which would put it in the conversation the model reads.
+- **Why:** the browser version showed the error in the transcript and the message bar; a client that is told can do the same, and an error is not part of the conversation. The event carries the chat id and the message, is sent before the chat_status that ends the run, and is not sent for a run stopped by chat.stop. Reaching the turn limit counts as an error.
+- **Evidence:** none.
+- **History:**
+  - 2026-11-30 — proposed and built (R-134), settling the open question of how a client learns of a failed chat run.
 
 ## Records
 
+### 2026-11-30 — The service binary: server, WebSocket interface and chat run
+`src/server/` (configuration, wire shapes, the command table, the chat run, the event forwarder and the client hub) and a thin `src/main.rs` cover R-52 to R-55, R-84 to R-130, R-132, R-133 and R-134; `tests/server_ws.rs` drives one command of each group through a real socket. The store now reports every committed write to an observer (`store::Change`), which replaced the harness's own tree-changed report; the agent loop gained an `on_turn` hook for recorded messages and model requests; the supervisor exposes its model source so chat runs use the same one. Every callback only sends into one channel, and one task broadcasts in order. Commands run on the blocking pool because rusqlite is synchronous.
 ### 2026-11-30 — Task harness ported to the Rust crate
 `src/task_state.rs` (state block parse and rewrite, outcomes, the termination table as one pure function), `src/harness.rs` (selection, read-set, task message, a session run as one async task: stale-running reset, run, ledger restore, termination, fold) and `src/supervisor.rs` (the owner of at most one started harness, the log ring, events through a reporter callback, hand edits) cover R-47 to R-51, R-73 to R-83 and R-131. The harness gets a client per run from a `ModelSource`, with an OpenRouter implementation. The agent loop gained an `on_created` hook and a reply now lists the docmems its calls created. Every applyTermination, state-block and outcome case of the browser's test page is ported to R-73 and R-78; `tests/harness_run.rs` runs a three-task docmem to a folded tree. A `harness error: <message>` line, as in the browser, is logged when a store failure or an unreadable counter stops the harness; the text is proposed.
 

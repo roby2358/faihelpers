@@ -230,7 +230,6 @@ impl<S: ModelSource> Harness<S> {
         for line in lines {
             self.outlet.log(line);
         }
-        self.outlet.tree_changed(&self.root);
         Ok(())
     }
 
@@ -239,7 +238,6 @@ impl<S: ModelSource> Harness<S> {
         if malformed {
             self.outlet.log(malformed_line(task_id));
         }
-        self.outlet.tree_changed(&self.root);
         self.outlet.update(|status| status.current = Some(task_id.to_string()));
         self.outlet.log(format!("running {task_id} (attempt {}, chat {})", start.attempt, start.chat));
         let (outcome, usage) = self.work(task_id, &start).await;
@@ -297,6 +295,7 @@ impl<S: ModelSource> Harness<S> {
             read_set: Some(start.read_set.clone()),
             lens: start.lens.clone(),
             on_created: Some(self.created_hook()),
+            on_turn: None,
         };
         let message = task_message(task_id, &start.chat);
         let run = run_agent(&self.memory, &client, &mut Router::task(), &start.chat, options, &message).await;
@@ -320,7 +319,6 @@ impl<S: ModelSource> Harness<S> {
             if record_on_root(&mut memory.store, &root, id)? {
                 outlet.log(malformed_line(&root));
             }
-            outlet.tree_changed(&root);
             Ok(())
         }))
     }
@@ -362,7 +360,6 @@ impl<S: ModelSource> Harness<S> {
         for line in lines {
             self.outlet.log(line);
         }
-        self.outlet.tree_changed(&self.root);
         let detail = match outcome {
             Outcome::Error { message } => format!(": {message}"),
             _ => String::new(),

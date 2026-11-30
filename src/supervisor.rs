@@ -51,8 +51,6 @@ pub enum HarnessEvent {
     /// The harness started, stopped, moved to another task, or added a run's tokens.
     Status(HarnessStatus),
     Log(LogLine),
-    /// The harness wrote to this docmem.
-    TreeChanged { root: String },
     /// A model call is about to wait before retrying; the notice is also logged.
     RetryWait { message: String, delay: Duration },
 }
@@ -107,10 +105,6 @@ impl Outlet {
         (self.reporter)(HarnessEvent::Status(status));
     }
 
-    pub fn tree_changed(&self, root: &str) {
-        (self.reporter)(HarnessEvent::TreeChanged { root: root.to_string() });
-    }
-
     pub fn retry_wait(&self, message: String, delay: Duration) {
         self.log(message.clone());
         (self.reporter)(HarnessEvent::RetryWait { message, delay });
@@ -151,6 +145,11 @@ impl<S: ModelSource> Supervisor<S> {
 
     pub fn status(&self) -> HarnessStatus {
         self.outlet.status()
+    }
+
+    /// Where the harness gets its model clients; the server's chat runs use it too.
+    pub fn source(&self) -> &Arc<S> {
+        &self.source
     }
 
     /// The recent log lines, oldest first.

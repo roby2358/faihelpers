@@ -16,6 +16,7 @@ pub mod prompts;
 pub mod pytool;
 pub mod search;
 pub mod seed;
+pub mod server;
 pub mod store;
 pub mod supervisor;
 pub mod task_state;

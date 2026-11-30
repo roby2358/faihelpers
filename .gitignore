@@ -83,3 +83,8 @@ toml/*
 
 # Rust build output
 target/
+
+# Service database
+*.db
+*.db-wal
+*.db-shm

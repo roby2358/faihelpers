@@ -36,6 +36,10 @@ down:
         rm -f "{{pidfile}}"; \
     fi
 
+# Run the service (reads FAIHELPERS_DB, FAIHELPERS_PORT and OPENROUTER_API_KEY from .env)
+serve:
+    cargo run --release
+
 # Run the Rust test suite
 cc-test:
     cargo test

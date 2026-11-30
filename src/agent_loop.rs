@@ -12,7 +12,7 @@ use crate::chat::{append_message, message_list, ChatView, Role};
 use crate::commands::{Memory, Router, Terminate};
 use crate::error::StoreError;
 use crate::execute::{execute_response, Execution};
-use crate::model::{ModelClient, ModelError, Usage};
+use crate::model::{ModelClient, ModelError, Usage, MAX_TOKENS, REASONING};
 
 /// Turns per run.
 pub const MAX_DEPTH: usize = 100;
@@ -59,6 +59,34 @@ impl fmt::Debug for CreatedHook {
     }
 }
 
+/// What a model call is about to be sent with: the summed length of the message contents
+/// in UTF-16 code units, and the completion limit and reasoning switch of the request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RequestStats {
+    pub context_length: usize,
+    pub max_tokens: u32,
+    pub reasoning: bool,
+}
+
+/// What a run reports as it goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TurnEvent {
+    /// A message was recorded in the chat.
+    Recorded { role: Role, text: String },
+    /// A model call is about to be made.
+    Request(RequestStats),
+}
+
+/// Told of each turn event, outside the memory lock. It must only forward (a channel send).
+#[derive(Clone)]
+pub struct TurnHook(pub Arc<dyn Fn(TurnEvent) + Send + Sync>);
+
+impl fmt::Debug for TurnHook {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("TurnHook")
+    }
+}
+
 /// Every option of a run; none has a default.
 #[derive(Debug, Clone)]
 pub struct RunOptions {
@@ -76,6 +104,8 @@ pub struct RunOptions {
     pub lens: Option<String>,
     /// Told of each docmem that joins the read-set; meaningful only with a read-set.
     pub on_created: Option<CreatedHook>,
+    /// Told of each message recorded and each model request.
+    pub on_turn: Option<TurnHook>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,7 +257,14 @@ impl Run<'_> {
 
     fn record(&self, role: Role, text: &str) -> Result<(), RunError> {
         append_message(&mut self.lock().store, &self.view.chat_id, role, text)?;
+        self.tell(TurnEvent::Recorded { role, text: text.to_string() });
         Ok(())
+    }
+
+    fn tell(&self, event: TurnEvent) {
+        if let Some(hook) = &self.options.on_turn {
+            (hook.0)(event);
+        }
     }
 
     /// Builds the message list, calls the model unless cancelled first, adds the usage,
@@ -238,6 +275,8 @@ impl Run<'_> {
             let memory = &mut *memory;
             message_list(&memory.store, &mut memory.focus, &self.view)?
         };
+        let context_length = messages.iter().filter_map(|m| m["content"].as_str()).map(|c| c.encode_utf16().count()).sum();
+        self.tell(TurnEvent::Request(RequestStats { context_length, max_tokens: MAX_TOKENS, reasoning: REASONING }));
         let reply = tokio::select! {
             biased;
             _ = self.options.cancel.cancelled() => return Err(RunError::Cancelled),

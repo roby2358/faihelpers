@@ -1,6 +1,8 @@
 //! Shared setup for the R-n tests: a pinned clock, fresh stores, trees built from a
 //! description, and whole-table snapshots.
 
+pub mod server;
+
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -211,6 +213,13 @@ pub enum Step {
     CancelThenReply(CancellationToken, String),
     /// Does something while the call is in flight, then answers.
     Act(Box<dyn FnOnce() + Send>, String, Usage),
+    /// Answers once the gate is opened (Notify::notify_one, before or during the call).
+    Gate(Arc<tokio::sync::Notify>, String, Usage),
+}
+
+/// A step that answers once the gate is opened.
+pub fn gated(gate: &Arc<tokio::sync::Notify>, content: &str, prompt_tokens: u64, completion_tokens: u64) -> Step {
+    Step::Gate(gate.clone(), content.to_string(), usage(prompt_tokens, completion_tokens))
 }
 
 /// A step that acts while the call is in flight, then replies.
@@ -281,6 +290,10 @@ impl ScriptedClient {
                 action();
                 Ok(ModelReply { content, usage })
             }
+            Step::Gate(gate, content, usage) => {
+                gate.notified().await;
+                Ok(ModelReply { content, usage })
+            }
         }
     }
 }
@@ -303,6 +316,7 @@ pub fn plain_options(max_depth: usize, cancel: CancellationToken) -> RunOptions 
         read_set: None,
         lens: None,
         on_created: None,
+        on_turn: None,
     }
 }
 

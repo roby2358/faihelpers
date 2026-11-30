@@ -83,6 +83,7 @@ impl Store {
             insert(&tx, &node)?;
         }
         tx.commit()?;
+        self.report_new_docmem(&root_id);
         Ok(root_id)
     }
 
@@ -97,6 +98,7 @@ impl Store {
             insert(&tx, &placed(section, ids[&section.id].clone(), parent_id, *order_value, &now))?;
         }
         tx.commit()?;
+        self.report_new_docmem(&plan.root.id);
         Ok(plan.root.id)
     }
 }

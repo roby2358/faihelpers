@@ -194,11 +194,11 @@ Other keys are carried along untouched.
 
 ### Server
 
-*Serves: Durable, G-1.* The one process. It owns the store, at most one harness run, at most one chat run, the focus registry, a ring of recent log lines, and the set of connected clients. **[D, unbuilt]**
+*Serves: Durable, G-1.* The one process. It owns the store, at most one harness run, at most one chat run, the focus registry, a ring of recent log lines, and the set of connected clients. **[D]**
 
 ### Configuration
 
-*Serves: Plain.* **[D, unbuilt]** Environment variables, loaded from a `.env` file in the working directory when one exists: `FAIHELPERS_DB` (database path, required), `FAIHELPERS_PORT` (port, required), `OPENROUTER_API_KEY`.
+*Serves: Plain.* **[D]** Environment variables, loaded from a `.env` file in the working directory when one exists: `FAIHELPERS_DB` (database path, required), `FAIHELPERS_PORT` (port, required), `OPENROUTER_API_KEY`.
 
 ## 2 Relations and invariants
 
@@ -218,14 +218,14 @@ Other keys are carried along untouched.
 - **No automatic summaries.** The agent loop never creates a summary node. Chat history is compressed only when an agent or the user adds a summary.
 - **Sequential tasks.** A harness runs one task at a time.
 - **One harness run.** At most one harness is started in the process, whatever the number of task docmems.
-- **One chat run.** At most one chat run is active. A chat run and a harness run may be active together. **[D, unbuilt]**
+- **One chat run.** At most one chat run is active. A chat run and a harness run may be active together. **[D]**
 - **Write ownership by node.** While a task runs: the harness writes only that task's state block and the task root's `read` key; the worker owns every other write it makes through commands; the user may append new task nodes under the task root. A node's hash does not cover its siblings or children, so these writers do not collide.
 - **Harness status wins.** The status the harness writes when a run ends replaces any status the worker wrote.
 - **No side tables.** Everything the harness needs is in node text and context.
-- **Runs outlive clients.** A harness or chat run belongs to the server, not to a connection. **[D, unbuilt]**
-- **Nothing starts itself.** After a restart no run is active until a client starts one. **[D, unbuilt]**
-- **Key stays home.** The OpenRouter key is never sent to a client. **[D, unbuilt]**
-- **Local only.** The server listens on the loopback address only. **[D, unbuilt]**
+- **Runs outlive clients.** A harness or chat run belongs to the server, not to a connection. **[D]**
+- **Nothing starts itself.** After a restart no run is active until a client starts one. **[D]**
+- **Key stays home.** The OpenRouter key is never sent to a client. **[D]**
+- **Local only.** The server listens on the loopback address only. **[D]**
 - **Thin client.** The web UI holds no docmem, loop or harness logic; every action is one interface command. **[D, unbuilt]**
 
 ## 3 Storage and interchange
@@ -965,27 +965,32 @@ create task docmem(id): create a root with context task_list:<id>:<now>
 *Serves: G-2.* [D]
 ```
 start chat(model): create the chat docmem, replacing any chat with the same id
-send(text): trim the text; refuse an empty one; refuse while a chat run is active ("a chat run is active")    [D, unbuilt]
+                  refuse without the key, with an empty model, or while a chat run is active          [P]
+send(text): trim the text; refuse an empty one; refuse while a chat run is active ("a chat run is active")
+            refuse before a chat is started ("start a chat first")                                       [P]
             run the agent loop with the chat router, no read-set, no lens, no nudge, no token limit, max_depth = MAX_DEPTH
             summary_line = the text when it has at most CHAT_LABEL_LENGTH characters, else its first
                            CHAT_LABEL_LENGTH - 3 characters followed by "..."
 continue: send("Please continue.")
-stop: cancel the active chat run and its model call in flight; no run active: an error reply      [D, unbuilt]
+stop: cancel the active chat run and its model call in flight; no run active: an error reply
+a run that ends with an error (a model error, MAX_DEPTH turns reached) sends chat_error, then chat_status with working false   [P]
 ```
-There is one user-facing chat. Starting a chat replaces it.
+There is one user-facing chat. Starting a chat replaces it. Its root id is `chat_session`. **[P]**
 
 ### Requests and events
-*Serves: Plain, Steerable.* [D, unbuilt]
+*Serves: Plain, Steerable.* [D]
 ```
 a client message is JSON {id, cmd, args}
 every message gets exactly one reply: {id, ok: true, result} or {id, ok: false, error}
 unknown cmd, bad args, malformed JSON: an error reply (id null when it could not be read); the socket stays open
+args is an object holding exactly the command's tabled args; one missing, of the wrong type
+    or not tabled is bad args; a nullable arg is still required                                          [P]
 events are JSON {event, ...} with no id, sent to every connected client
 a new connection is sent nothing until it asks
 ```
 
 ### Process lifecycle
-*Serves: Durable, G-1.* [D, unbuilt]
+*Serves: Durable, G-1.* [D]
 ```
 start: load .env when present; FAIHELPERS_DB or FAIHELPERS_PORT missing: exit naming it
        open the store; seed; listen on 127.0.0.1:<port>; serve web/ at / and the socket at /ws
@@ -1026,11 +1031,11 @@ Neither agent sees chat docmems in its context, including its own conversation a
 | CHAT_LABEL_LENGTH | 80 | characters |
 | LOG_RING | 500 | harness log lines kept in memory |
 
-## 7 Commands and events [D, unbuilt]
+## 7 Commands and events [D]
 
 The interface between the server and any client. Everything goes over one WebSocket at `/ws`; HTTP serves only the static files of the web UI.
 
-A node is sent as `{id, parent_id, text, order, token_count, created_at, updated_at, context_type, context_name, context_value, readonly}`. The hash is not sent.
+A node is sent as `{id, parent_id, text, order, token_count, created_at, updated_at, context_type, context_name, context_value, readonly}`, with `readonly` as 0 or 1 **[P]**. The hash is not sent.
 
 ### Commands
 
@@ -1065,7 +1070,7 @@ Every command re-checks its own legality; an illegal one returns `ok: false` and
 | chat.continue | | | |
 | chat.stop | | | cancels the active chat run |
 | chat.transcript | | messages | role and text, in order |
-| chat.status | | {working, model, last request stats} | |
+| chat.status | | {working, model, last_request} | last_request is {context_length, max_tokens, reasoning} of the latest request, or null **[P]** |
 | tasks.create | id | node | a task docmem |
 | tasks.start | root, model, budget | | budget is a positive integer or null |
 | tasks.stop | | | |
@@ -1083,13 +1088,14 @@ Node edits made through `node.*` on a task node are refused under the same rule 
 
 | Event | Fields | Sent when |
 |---|---|---|
-| docmem_changed | root, node or null | any write to a docmem, by a client, a chat run or the harness |
+| docmem_changed | root, node or null | any write to a docmem, by a client, a chat run or the harness; node is the node written, null when it was deleted or a whole docmem was written (import, reseed); creating a root sends roots_changed and docmem_changed **[P]** |
 | roots_changed | | a docmem is created or deleted |
 | harness | state, root, current, budget, spent | the harness starts, stops, or moves to another task, and after each run's token count is added |
 | log | at, line | the harness logs a line |
 | chat_turn | chat, role, text | a message is recorded in the user-facing chat |
-| chat_status | working, context_length, max_tokens, reasoning | a chat run starts or ends, and before each model call |
+| chat_status | working, context_length, max_tokens, reasoning | a chat run starts or ends, and before each model call; the last three are those of the latest model request, null before any; context_length is the summed length of the message contents in UTF-16 code units **[P]** |
 | retry_wait | source, message, delay_ms | a model call is about to wait before retrying; source is chat or harness |
+| chat_error | chat, message | a chat run ends with an error (a model error, or the turn limit), sent before the chat_status that follows it; a run stopped by chat.stop sends none **[P]** |
 
 Every client receives every event. There is one user, so nothing is filtered.
 

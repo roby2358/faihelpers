@@ -12,6 +12,13 @@ regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 peg = "0.8"
-tokio = { version = "1.54.1", features = ["macros", "rt", "time"] }
+tokio = { version = "1.54.1", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = "0.7.20"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json"] }
+axum = { version = "0.8.9", features = ["ws"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
+dotenvy = "0.15.7"
+futures-util = { version = "0.3.34", features = ["sink"] }
+
+[dev-dependencies]
+tokio-tungstenite = "0.29.0"

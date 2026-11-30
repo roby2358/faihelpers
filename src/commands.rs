@@ -246,7 +246,7 @@ const MODES: &[Mode] = &[
     Mode { name: "after", placement: Placement::After },
 ];
 
-fn mode(name: &str) -> Result<Placement, String> {
+pub fn mode(name: &str) -> Result<Placement, String> {
     MODES
         .iter()
         .find(|m| m.name == name)
@@ -257,7 +257,7 @@ fn mode(name: &str) -> Result<Placement, String> {
 const SEARCH_MODES: &[(&str, SearchMode)] =
     &[("literal", SearchMode::Literal), ("wildcard", SearchMode::Wildcard), ("regex", SearchMode::Regex)];
 
-fn search_mode(name: &str) -> Result<SearchMode, String> {
+pub fn search_mode(name: &str) -> Result<SearchMode, String> {
     SEARCH_MODES.iter().find(|m| m.0 == name).map(|m| m.1).ok_or_else(|| {
         let names: Vec<&str> = SEARCH_MODES.iter().map(|m| m.0).collect();
         format!("mode must be one of {}, got: {name}", names.join(", "))

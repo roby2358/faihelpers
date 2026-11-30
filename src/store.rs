@@ -41,9 +41,25 @@ pub enum Placement {
     After,
 }
 
+/// A write the store made, reported after it commits.
+#[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
+pub enum Change {
+    /// The docmem with this root was written; the node written, or none when the node is
+    /// gone or the write touched a whole tree.
+    Docmem { root: String, node: Option<Node> },
+    /// A docmem was created or deleted.
+    Roots,
+}
+
+/// Told of every change. It is called while the caller holds the store, so it must only
+/// forward (a channel send).
+pub type Observer = Box<dyn Fn(Change) + Send>;
+
 pub struct Store {
     conn: Connection,
     clock: Box<dyn Clock>,
+    observer: Option<Observer>,
 }
 
 /// The parent and order a new node will take; exhausted when the order collides with a bound.
@@ -66,7 +82,34 @@ impl Store {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         let _mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
         conn.execute_batch(SCHEMA)?;
-        Ok(Store { conn, clock })
+        Ok(Store { conn, clock, observer: None })
+    }
+
+    /// Sends every later change to the observer, replacing any earlier one.
+    pub fn observe(&mut self, observer: Observer) {
+        self.observer = Some(observer);
+    }
+
+    pub(crate) fn report(&self, change: Change) {
+        if let Some(observer) = &self.observer {
+            observer(change);
+        }
+    }
+
+    /// Reports a write to one node of a docmem.
+    fn report_node(&self, node: &Node) {
+        if self.observer.is_none() {
+            return;
+        }
+        if let Ok(root) = self.root_of(&node.id) {
+            self.report(Change::Docmem { root: root.id, node: Some(node.clone()) });
+        }
+    }
+
+    /// Reports a docmem written as a whole: created, replaced or imported.
+    pub(crate) fn report_new_docmem(&self, root_id: &str) {
+        self.report(Change::Roots);
+        self.report(Change::Docmem { root: root_id.to_string(), node: None });
     }
 
     pub(crate) fn conn(&self) -> &Connection {
@@ -119,6 +162,8 @@ impl Store {
         let node = new_node(id.to_string(), None, "", 0.0, context, &now);
         insert(&tx, &node)?;
         tx.commit()?;
+        self.report(Change::Roots);
+        self.report_node(&node);
         Ok(node)
     }
 
@@ -137,6 +182,7 @@ impl Store {
         let node = new_node(id, Some(slot.parent_id), text, slot.order_value, context, &now);
         insert(&tx, &node)?;
         tx.commit()?;
+        self.report_node(&node);
         Ok(node)
     }
 
@@ -146,7 +192,9 @@ impl Store {
         let mut node = read.clone();
         node.text = text.to_string();
         node.token_count = estimate_tokens(text);
-        write_locked(&self.conn, read, node, &self.clock.now())
+        let written = write_locked(&self.conn, read, node, &self.clock.now())?;
+        self.report_node(&written);
+        Ok(written)
     }
 
     /// Replaces the three context fields of the node as it was read; fails if it changed since.
@@ -156,14 +204,27 @@ impl Store {
         node.context_type = context.context_type.clone();
         node.context_name = context.context_name.clone();
         node.context_value = context.context_value.clone();
-        write_locked(&self.conn, read, node, &self.clock.now())
+        let written = write_locked(&self.conn, read, node, &self.clock.now())?;
+        self.report_node(&written);
+        Ok(written)
     }
 
     /// Deletes the node and every descendant, descendants first.
     pub fn delete_subtree(&mut self, id: &str) -> Result<()> {
+        let root = match self.observer {
+            Some(_) => self.root_of(id).ok(),
+            None => None,
+        };
         let tx = self.conn.transaction()?;
         delete_subtree_in(&tx, id)?;
         tx.commit()?;
+        let Some(root) = root else {
+            return Ok(());
+        };
+        if root.id == id {
+            self.report(Change::Roots);
+        }
+        self.report(Change::Docmem { root: root.id, node: None });
         Ok(())
     }
 
@@ -182,6 +243,7 @@ impl Store {
         moved.order_value = slot.order_value;
         let moved = write_locked(&tx, &read, moved, &now)?;
         tx.commit()?;
+        self.report_node(&moved);
         Ok(moved)
     }
 
@@ -205,7 +267,9 @@ impl Store {
             copies.push(copy);
         }
         tx.commit()?;
-        Ok(copies.swap_remove(0))
+        let copy = copies.swap_remove(0);
+        self.report_node(&copy);
+        Ok(copy)
     }
 
     /// Puts a new node where the sibling range start..=end was and moves the range under it.
@@ -225,6 +289,7 @@ impl Store {
             write_locked(&tx, node, moved, &now)?;
         }
         tx.commit()?;
+        self.report_node(&summary);
         Ok(summary)
     }
 }
