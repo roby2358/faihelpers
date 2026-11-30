@@ -1,3 +1,17 @@
+Priority:   99
+Status: Done
+ID: onto-map-yw64
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T02:59:33Z
+
+Write the conversion map for moving this project's specs to the ontology-spec format (load the ontology-spec skill; this is its "map first" slice, no spec edits).
+
+Goal: a reviewable map that shows where every section of the existing specs will live in ONTOLOGY/CRITERIA/DECISIONS, and every place the specs disagree with the code, before any doc is rewritten.
+
+Read every spec (docs/SPEC_DOCMEM.md, SPEC_DOCMEM_ATOMICITY.md, SPEC_DOCMEM_SERIALIZATION.md, SPEC_DOCMEM_WIKI.md, SPEC_AGENTS.md, SPEC_DELEGATE.md, SPEC_CHAT.md, TASK_DELEGATION_SPEC.md, browser/js/pytool/SPEC_PYTOOL_PARSER.md, browser/js/bash/SPEC_COMMAND_PARSER.md), docs/ARCHITECTURE_LOG.md, docs/FRAMEWORK_REVIEW.md, and the code in browser/js. Write docs/CONVERSION_MAP.md with: (1) a table of old spec section -> target (ONTOLOGY entity, relation, rule, number, command/event, or "no home" with where it should go instead); (2) a table of architecture-log entries -> the decision each becomes in DECISIONS; (3) a list of spec-versus-code discrepancies, code wins, each stated as what the spec says and what browser/js does; (4) a list of spec content that describes things never built (for example SPEC_AGENTS contracts, the atomicity spec's transactions, the unused bash parser), to be tagged [D, unbuilt] or left out; (5) open questions for the user with a recommendation each.
+
+Done when: docs/CONVERSION_MAP.md exists, every heading of every listed spec appears in table 1, every dated log entry appears in table 2, and the final report lists the discrepancies and questions for the user to rule on. No other file changes.
+----
 Priority:   90
 Status: Done
 ID: node-ids-gjb6

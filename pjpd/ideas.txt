@@ -35,6 +35,13 @@ Updated: 2026-09-14T05:06:19Z
 
 Harness "waiting" state. Today the harness has two states, started and stopped, and goes to stopped when selection finds no eligible task; a task added afterwards needs Start. If other task queues or agents ever feed this harness's task docmem, a third state "waiting" (started, nothing eligible, loop blocked on a promise that the next append resolves) would let it pick up fed tasks without a Start click. Deliberately deferred on 2026-09-14: the click is cheap while the user is the only feeder, and standing passes would keep the queue from emptying anyway. Revisit when a feeder exists.
 ----
+Score:   35
+ID: cache-place-baza
+Created: 2026-11-30T02:58:15Z
+Updated: 2026-11-30T02:58:15Z
+
+Check whether the prompt-cache markers do anything. browser/js/docmem_chat.js sets cache_control as a top-level property on the root prompt, lens and tool-prompt system messages. In the OpenAI-compatible chat format, cache_control belongs on a content part inside a message whose content is an array, so the top-level property may be ignored by OpenRouter and its providers. Unverified: confirm against OpenRouter documentation or by comparing cached-token counts in the usage of two identical consecutive requests, then either move the marker onto a content part or remove it.
+----
 Score:   85
 ID: api-burn-diqg
 Created: 2026-11-30T00:41:26Z
