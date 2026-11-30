@@ -45,7 +45,7 @@ serve:
 cc-test:
     cargo test
 
-# Browser check of the Chat and Tasks tabs: builds the ui_fixture example (scripted model,
+# Browser check of the five tabs: builds the ui_fixture example (scripted model,
 # in-memory database), serves it on ui_port, runs tests/ui/check.mjs in headless Chromium, stops it
 cc-ui-check:
     cargo build --example ui_fixture

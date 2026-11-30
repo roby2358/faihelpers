@@ -4,11 +4,10 @@
  * is one command; the service decides what is legal.
  */
 import { showMessage, runCommand } from './message_bar.js';
+import { el, coalesce } from './dom.js';
 
 const TASK_LIST_TYPE = 'task_list';
 const TEXT_PREVIEW = 160;
-
-const el = (id) => document.getElementById(id);
 
 let client = null;
 let selectedRootId = null;
@@ -16,9 +15,6 @@ let selectedNodeId = null;
 let harness = { state: 'stopped', root: null, current: null, budget: null, spent: 0 };
 let nodes = [];
 const expandedSummaries = new Set();
-// Tree fetches: one in flight at a time; a change during one asks for one more.
-let treeFetching = false;
-let treeStale = false;
 
 const run = (cmd, args) => runCommand(client, cmd, args);
 
@@ -88,21 +84,12 @@ async function fetchStatus() {
 
 // Tree
 
-async function fetchTree() {
-    if (treeFetching) {
-        treeStale = true;
-        return;
-    }
-    treeFetching = true;
-    do {
-        treeStale = false;
-        const root = selectedRootId;
-        const fetched = root ? await run('tree.get', { root }) : [];
-        if (root === selectedRootId && fetched !== undefined) nodes = fetched;
-    } while (treeStale);
-    treeFetching = false;
+const fetchTree = coalesce(async () => {
+    const root = selectedRootId;
+    const fetched = root ? await run('tree.get', { root }) : [];
+    if (root === selectedRootId && fetched !== undefined) nodes = fetched;
     renderTree();
-}
+});
 
 function shorten(text, max) {
     const oneLine = text.replace(/\s+/g, ' ').trim();

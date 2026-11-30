@@ -11,6 +11,9 @@
     <div class="tab-bar">
         <button class="tab-button active" data-tab="chat">Chat</button>
         <button class="tab-button" data-tab="tasks">Tasks</button>
+        <button class="tab-button" data-tab="view">View</button>
+        <button class="tab-button" data-tab="docmem">Docmem</button>
+        <button class="tab-button" data-tab="persist">Persist</button>
     </div>
 
     <div id="app">
@@ -78,6 +81,176 @@
                 </div>
                 <div id="tasks-tree" class="tasks-tree"></div>
                 <pre id="tasks-log" class="tasks-log"></pre>
+            </div>
+        </div>
+        <div id="view-tab" class="tab-content">
+            <div class="view-container">
+                <div id="view-roots-bar" class="view-roots-bar"></div>
+                <div class="view-main">
+                    <div class="view-token-controls">
+                        <label for="view-token-limit">Expand to tokens:</label>
+                        <input type="number" id="view-token-limit" class="input" placeholder="e.g. 1000" min="1" />
+                        <button id="view-expand-btn" class="btn btn-primary">Expand</button>
+                        <button id="view-expand-all-btn" class="btn btn-primary">Expand All</button>
+                        <button id="view-structure-btn" class="btn">Structure</button>
+                        <button id="view-serialize-btn" class="btn">Serialize</button>
+                    </div>
+                    <div id="view-content-panel" class="view-content-panel"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="docmem-tab" class="tab-content">
+            <h1>Docmem</h1>
+            <div class="toolbar docmem-controls">
+                <button id="create-docmem-btn" class="btn">Create New Docmem</button>
+                <input type="text" id="docmem-id-input" class="input" placeholder="Docmem ID" />
+                <button id="refresh-roots-btn" class="btn">Refresh Roots</button>
+            </div>
+            <div id="docmem-container" class="docmem-container">
+                <div class="operation-section" style="margin-bottom: 2rem;">
+                    <h3>All Docmem Roots</h3>
+                    <div id="roots-list"></div>
+                </div>
+                <p id="docmem-none">Create or load a docmem to begin</p>
+                <div id="docmem-loaded" style="display: none;">
+                    <div class="toolbar expand-controls">
+                        <label>Expand to token limit:</label>
+                        <input type="number" id="expand-token-limit" class="input" value="1000" min="1" />
+                        <button id="expand-btn" class="btn">Expand</button>
+                        <button id="serialize-btn" class="btn">Serialize</button>
+                    </div>
+                    <div class="operation-controls">
+                        <h3>Operations</h3>
+                        <div class="operation-section">
+                            <h4>Find by ID</h4>
+                            <div class="input-row">
+                                <input type="text" id="find-node-id" class="input" placeholder="Node ID" />
+                            </div>
+                            <div id="find-result"></div>
+                            <button id="find-btn" class="btn">Find</button>
+                        </div>
+                        <div class="operation-section">
+                            <h4>Append Child</h4>
+                            <div class="input-row">
+                                <input type="text" id="append-parent-id" class="input" placeholder="Parent Node ID" />
+                                <input type="text" id="append-context-type" class="input" placeholder="Context Type" />
+                                <input type="text" id="append-context-name" class="input" placeholder="Context Name" />
+                                <input type="text" id="append-context-value" class="input" placeholder="Context Value" />
+                            </div>
+                            <textarea id="append-content" placeholder="Content"></textarea>
+                            <button id="append-btn" class="btn">Append</button>
+                        </div>
+                        <div class="operation-section">
+                            <h4>Insert Before</h4>
+                            <div class="input-row">
+                                <input type="text" id="insert-before-node-id" class="input" placeholder="Node ID" />
+                            </div>
+                            <div class="input-row">
+                                <input type="text" id="insert-before-context-type" class="input" placeholder="Context Type" />
+                                <input type="text" id="insert-before-context-name" class="input" placeholder="Context Name" />
+                                <input type="text" id="insert-before-context-value" class="input" placeholder="Context Value" />
+                            </div>
+                            <textarea id="insert-before-content" placeholder="Content"></textarea>
+                            <button id="insert-before-btn" class="btn">Insert Before</button>
+                        </div>
+                        <div class="operation-section">
+                            <h4>Insert After</h4>
+                            <div class="input-row">
+                                <input type="text" id="insert-after-node-id" class="input" placeholder="Node ID" />
+                            </div>
+                            <div class="input-row">
+                                <input type="text" id="insert-after-context-type" class="input" placeholder="Context Type" />
+                                <input type="text" id="insert-after-context-name" class="input" placeholder="Context Name" />
+                                <input type="text" id="insert-after-context-value" class="input" placeholder="Context Value" />
+                            </div>
+                            <textarea id="insert-after-content" placeholder="Content"></textarea>
+                            <button id="insert-after-btn" class="btn">Insert After</button>
+                        </div>
+                        <div class="operation-section">
+                            <h4>Update Content</h4>
+                            <div class="input-row">
+                                <input type="text" id="update-node-id" class="input" placeholder="Node ID" />
+                            </div>
+                            <textarea id="update-content" placeholder="New Content"></textarea>
+                            <button id="update-btn" class="btn">Update</button>
+                        </div>
+                        <div class="operation-section">
+                            <h4>Update Context</h4>
+                            <div class="input-row">
+                                <input type="text" id="update-context-node-id" class="input" placeholder="Node ID" />
+                            </div>
+                            <div class="input-row">
+                                <input type="text" id="update-context-context-type" class="input" placeholder="Context Type" />
+                                <input type="text" id="update-context-context-name" class="input" placeholder="Context Name" />
+                                <input type="text" id="update-context-context-value" class="input" placeholder="Context Value" />
+                            </div>
+                            <button id="update-context-btn" class="btn">Update Context</button>
+                        </div>
+                        <div class="operation-section">
+                            <h4>Move</h4>
+                            <div class="input-row">
+                                <input type="text" id="move-node-id" class="input" placeholder="Node ID" />
+                                <input type="text" id="move-target-id" class="input" placeholder="Target Node ID" />
+                                <select id="move-mode" class="input">
+                                    <option value="append-child">append-child</option>
+                                    <option value="before">before</option>
+                                    <option value="after">after</option>
+                                </select>
+                            </div>
+                            <button id="move-btn" class="btn">Move</button>
+                        </div>
+                        <div class="operation-section">
+                            <h4>Copy</h4>
+                            <div class="input-row">
+                                <input type="text" id="copy-node-id" class="input" placeholder="Node ID" />
+                                <input type="text" id="copy-target-id" class="input" placeholder="Target Node ID" />
+                                <select id="copy-mode" class="input">
+                                    <option value="append-child">append-child</option>
+                                    <option value="before">before</option>
+                                    <option value="after">after</option>
+                                </select>
+                            </div>
+                            <button id="copy-btn" class="btn">Copy</button>
+                        </div>
+                        <div class="operation-section">
+                            <h4>Add Summary</h4>
+                            <div class="input-row">
+                                <input type="text" id="summary-start-node-id" class="input" placeholder="Start Node ID" />
+                                <input type="text" id="summary-end-node-id" class="input" placeholder="End Node ID" />
+                            </div>
+                            <div class="input-row">
+                                <input type="text" id="summary-context-type" class="input" placeholder="Context Type" />
+                                <input type="text" id="summary-context-name" class="input" placeholder="Context Name" />
+                                <input type="text" id="summary-context-value" class="input" placeholder="Context Value" />
+                            </div>
+                            <textarea id="summary-content" placeholder="Summary Content"></textarea>
+                            <button id="summary-btn" class="btn">Add Summary</button>
+                        </div>
+                    </div>
+                    <div id="docmem-tree" class="docmem-tree"></div>
+                    <div id="expanded-content" class="expanded-content" style="display: none;"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="persist-tab" class="tab-content">
+            <div class="persist-container">
+                <div id="persist-roots-bar" class="persist-roots-bar"></div>
+                <div class="persist-main">
+                    <div class="persist-controls">
+                        <button id="persist-save-btn" class="btn">Save .toml</button>
+                        <button id="persist-load-btn" class="btn">Load .toml</button>
+                        <button id="persist-dump-all-btn" class="btn">Dump all</button>
+                        <input type="file" id="persist-file-input" accept=".toml" style="display: none;" />
+                        <button id="persist-upload-text-btn" class="btn">Upload Text File</button>
+                        <input type="file" id="persist-text-file-input" accept=".txt,text/plain" style="display: none;" />
+                        <button id="persist-upload-paragraph-btn" class="btn">Upload Paragraph File</button>
+                        <input type="file" id="persist-paragraph-file-input" accept=".txt,text/plain" style="display: none;" />
+                        <button id="persist-remove-btn" class="btn">Remove</button>
+                        <button id="persist-reseed-btn" class="btn" title="Reset the selected seed docmem to its shipped content">Reseed</button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

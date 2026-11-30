@@ -1,10 +1,13 @@
 /**
- * The page: tab switching, the one client, and the Chat and Tasks tabs bound to it.
+ * The page: tab switching, the one client, and the five tabs bound to it.
  */
 import { Client } from './client.js';
 import { showMessage } from './message_bar.js';
 import { initChat } from './chat.js';
 import { initTasks } from './tasks_panel.js';
+import { initView } from './view_panel.js';
+import { initDocmem } from './docmem_panel.js';
+import { initPersist } from './persist_panel.js';
 
 function initTabs() {
     const buttons = document.querySelectorAll('.tab-button');
@@ -24,4 +27,7 @@ client.on('retry_wait', (e) => showMessage(`${e.source}: ${e.message}`, 'info'))
 initTabs();
 initChat(client);
 initTasks(client);
+initView(client);
+initDocmem(client);
+initPersist(client);
 client.connect();

@@ -1,21 +1,3 @@
-Priority:   87
-Status: ToDo
-ID: ui-data-tabs-272k
-Created: 2026-11-30T02:04:09Z
-Updated: 2026-11-30T02:58:15Z
-
-Build the View, Docmem and Persist tabs of the web UI against the WebSocket service.
-
-Goal: full parity with the five tabs of the browser version.
-
-Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
-
-Add to web/, using the existing WebSocket client module and tab shell there: the View tab (root list, expand to a token count, serialized view), the Docmem tab (tree with expand/collapse, find by id, create root, append/insert, update content and context, delete, move, copy, add summary, every operation form the browser version has), and the Persist tab (export the selected docmem to a .toml download, load a .toml file by reading it in the page and sending its text, dump all to one file, upload text file by lines, upload text file by paragraphs, remove a docmem). There is no Restore autosave control. Port from browser/js/index.js; keep the same element layout and CSS classes so browser/css/index.css rules carry over. Trees redraw on node-changed events for the shown root. Extend the committed browser check script with: import toml/house-style.toml, see its nodes in the View tab, edit a node in the Docmem tab, export it and find the edit in the downloaded text.
-
-Done when: every control present in browser/index.html has a working counterpart in web/ or is listed in the report as deliberately dropped (the API key field and Restore autosave are the two expected ones); the U-rows for these three tabs are marked as in the Chat and Tasks tabs; no console errors on any tab against a fresh database (state whether verified in a real browser).
-
-Decided: the Persist tab also has a Reseed control that, after a confirmation, resets the selected seeded docmem (for example the root prompt) to its shipped content; it is disabled for docmems that are not seeds.
-----
 Priority:   86
 Status: ToDo
 ID: svc-cutover-68hg

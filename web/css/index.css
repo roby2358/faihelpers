@@ -278,6 +278,419 @@ h1 {
     padding: 0.75rem 1.5rem;
 }
 
+
+/* ===== Docmem Tab ===== */
+.docmem-controls {
+    margin-bottom: 2rem;
+}
+
+.docmem-container {
+    min-height: 400px;
+}
+
+.docmem-tree {
+    font-family: 'Courier New', monospace;
+    font-size: 0.9rem;
+}
+
+.docmem-node {
+    margin: 0.5rem 0;
+    padding: 0.5rem;
+    border-left: 3px solid #ddd;
+    padding-left: 1rem;
+}
+
+.docmem-node.summary {
+    border-left-color: #0066cc;
+    background-color: #f0f7ff;
+}
+
+.docmem-node.memory {
+    border-left-color: #00aa00;
+    background-color: #f0fff0;
+}
+
+.docmem-node.user {
+    border-left-color: #cc6600;
+    background-color: #fff8f0;
+}
+
+.docmem-node-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.docmem-node-header:hover {
+    background-color: rgba(0, 0, 0, 0.05);
+    border-radius: 3px;
+    padding: 0.25rem;
+    margin: -0.25rem;
+}
+
+.node-action-btn {
+    padding: 0.2rem 0.4rem;
+    border: 1px solid #ccc;
+    background-color: white;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    margin-left: auto;
+    opacity: 0.7;
+}
+
+.node-action-btn:hover {
+    opacity: 1;
+    background-color: #f0f0f0;
+}
+
+.node-action-btn.delete-btn {
+    color: #dc3545;
+    border-color: #dc3545;
+}
+
+.node-action-btn.delete-btn:hover {
+    background-color: #dc3545;
+    color: white;
+}
+
+.node-id-copy {
+    color: #0066cc;
+    cursor: pointer;
+}
+
+.node-id-copy:hover {
+    text-decoration: underline;
+}
+
+.docmem-expand-icon {
+    display: inline-block;
+    width: 12px;
+    text-align: center;
+    font-weight: bold;
+}
+
+.docmem-node-type {
+    font-weight: bold;
+    color: #666;
+    font-size: 0.8rem;
+}
+
+.docmem-node-text {
+    margin-top: 0.25rem;
+    color: #333;
+    white-space: pre-wrap;
+}
+
+.docmem-node-meta {
+    font-size: 0.75rem;
+    color: #999;
+    margin-top: 0.25rem;
+}
+
+.docmem-node-children {
+    margin-left: 1.5rem;
+    margin-top: 0.5rem;
+}
+
+.expand-controls {
+    margin: 1rem 0;
+}
+
+.expand-controls .input {
+    width: 100px;
+}
+
+.expanded-content {
+    margin-top: 1rem;
+    padding: 1rem;
+    background-color: #fafafa;
+    border-radius: 4px;
+    border: 1px solid #e0e0e0;
+}
+
+.expanded-node {
+    margin: 0.5rem 0;
+    padding: 0.5rem;
+    background-color: white;
+    border-radius: 3px;
+    border-left: 3px solid #0066cc;
+    padding-left: 1rem;
+}
+
+.operation-controls {
+    margin: 2rem 0;
+    padding: 1rem;
+    background-color: #f9f9f9;
+    border-radius: 4px;
+    border: 1px solid #e0e0e0;
+}
+
+.operation-controls h3 {
+    margin-top: 0;
+    color: #333;
+}
+
+.operation-section {
+    margin: 1.5rem 0;
+    padding: 1rem;
+    background-color: white;
+    border-radius: 4px;
+    border: 1px solid #ddd;
+}
+
+.operation-section h4 {
+    margin-top: 0;
+    margin-bottom: 0.5rem;
+    color: #666;
+    font-size: 0.9rem;
+}
+
+.operation-section .input-row {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+    align-items: center;
+}
+
+.operation-section .input {
+    flex: 1;
+}
+
+.operation-section textarea {
+    display: block;
+    width: 100%;
+    margin: 0.5rem 0;
+    padding: 0.5rem;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 0.9rem;
+    box-sizing: border-box;
+    min-height: 60px;
+    font-family: inherit;
+}
+
+.operation-section .btn {
+    margin-top: 0.5rem;
+}
+
+#find-result {
+    margin-top: 0.5rem;
+    padding: 0.5rem;
+    background-color: #f9f9f9;
+    border-radius: 4px;
+    border: 1px solid #ddd;
+}
+
+#find-result:empty {
+    display: none;
+}
+
+.found-node {
+    font-family: 'Courier New', monospace;
+    font-size: 0.85rem;
+    line-height: 1.6;
+}
+
+/* ===== View Tab ===== */
+.view-container {
+    display: flex;
+    flex-direction: row;
+    height: 100%;
+    min-height: 0;
+}
+
+.view-roots-bar {
+    flex: 0 0 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.5rem;
+    background-color: #f9f9f9;
+    border-right: 2px solid #e0e0e0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.view-main {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.view-root-link {
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+    padding: 0.35rem 0.5rem;
+}
+
+.view-token-controls {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background-color: #fff;
+    border-bottom: 1px solid #e0e0e0;
+    align-items: center;
+}
+
+.view-token-controls label {
+    font-size: 0.9rem;
+    color: #555;
+    font-weight: 500;
+}
+
+.view-token-controls .input {
+    width: 100px;
+    padding: 0.4rem 0.5rem;
+}
+
+.view-token-controls .btn {
+    padding: 0.4rem 0.75rem;
+    font-size: 0.85rem;
+}
+
+.view-content-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1rem;
+    background-color: #fafafa;
+}
+
+.view-node {
+    margin-bottom: 1rem;
+    padding: 1rem;
+    background-color: white;
+    border-radius: 4px;
+    border-left: 4px solid #0066cc;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.view-node-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 0.5rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid #e0e0e0;
+    flex-wrap: wrap;
+}
+
+.view-node-index {
+    font-weight: bold;
+    color: #0066cc;
+    min-width: 2rem;
+}
+
+.view-node-type {
+    font-weight: 500;
+    color: #333;
+    flex: 1;
+}
+
+.view-node-id {
+    font-family: 'Courier New', monospace;
+    font-size: 0.85rem;
+    color: #666;
+}
+
+.view-node-meta {
+    font-size: 0.8rem;
+    color: #999;
+}
+
+.view-node-content {
+    padding-top: 0.5rem;
+    color: #333;
+    white-space: pre-wrap;
+    font-family: 'Courier New', monospace;
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+
+.view-stats {
+    padding: 0.5rem 0;
+    font-size: 0.85rem;
+    color: #666;
+    font-weight: 500;
+    border-bottom: 1px solid #e0e0e0;
+    margin-bottom: 0.5rem;
+}
+
+.view-serialized-text {
+    margin: 0;
+    padding: 1rem;
+    color: #333;
+    white-space: pre-wrap;
+    font-family: 'Courier New', monospace;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    background-color: white;
+    border-radius: 4px;
+    border: 1px solid #e0e0e0;
+}
+
+/* ===== Persist Tab ===== */
+.persist-container {
+    display: flex;
+    flex-direction: row;
+    height: 100%;
+    min-height: 0;
+}
+
+.persist-roots-bar {
+    flex: 0 0 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.5rem;
+    background-color: #f9f9f9;
+    border-right: 2px solid #e0e0e0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.persist-main {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.persist-root-link {
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+    padding: 0.35rem 0.5rem;
+}
+
+.persist-controls .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.persist-root-link.active {
+    border: 1px solid #0066cc;
+}
+
+.persist-controls {
+    flex: 0 0 auto;
+    padding: 1rem;
+    background-color: #f9f9f9;
+    border-bottom: 2px solid #e0e0e0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+
 /* ===== Tasks Tab ===== */
 .tasks-container {
     display: flex;
