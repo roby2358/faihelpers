@@ -52,8 +52,8 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 | R-42 | Reseed | Edit the seed and reseed it; reseed an id that is not a seed | Shipped content is back; the second call is refused | automated |
 | R-43 | Transaction scope | Each writing rule observed from a second read connection while it runs | The second connection sees the state before or after, never between | not yet covered |
 | R-44 | Renumber on exhaustion | Insert after the same anchor until a computed order would equal a bound; then one more | The parent's children are renumbered ORDER_STEP apart in the same order with ids unchanged, and the new node lands in its place; a forced failure leaves no renumbering behind | automated |
-| R-45 | One chat test | A root with context_type chat_session and an id without the chat_ prefix; a root with the prefix and another context type | The first is left out of the roster and context; the second is shown | not yet covered |
-| R-46 | No automatic summaries | A run of many turns with tool rounds | The chat docmem holds only message nodes | not yet covered |
+| R-45 | One chat test | A root with context_type chat_session and an id without the chat_ prefix; a root with the prefix and another context type | The first is left out of the roster and context; the second is shown | automated |
+| R-46 | No automatic summaries | A run of many turns with tool rounds | The chat docmem holds only message nodes | automated |
 | R-47 | Sequential tasks | A task docmem with several eligible tasks and a model client that records overlap | No two runs overlap | not yet covered |
 | R-48 | One harness run | Start on one task docmem, then start on another while the first runs | The second start is refused; the first is unaffected | not yet covered |
 | R-49 | Write ownership by node | During a run: the user appends a task under the root while the worker edits other nodes | No optimistic-lock error reaches the worker or the harness; the appended task runs later | not yet covered |
@@ -73,13 +73,13 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 | R-63 | Agent commands | Each command with valid arguments, with too few, and with a bad mode | Success texts exactly as tabled, led by the command name; usage errors name the command; every name in the table is dispatched | automated |
 | R-64 | Context field form | Agent commands with a 25-character field, an empty type, empty name and value, padded fields, an empty root id; the same values through the client interface | Agent commands refuse the long field, the empty type and the empty id and trim the padding; the interface accepts the long field | automated |
 | R-65 | Tool prompts | The message list | The three prompt texts appear once, together, and between them name every command in the table | automated |
-| R-66 | Chat session creation | Create a chat docmem | A root with context chat_session:date:<timestamp> and no children | not yet covered |
-| R-67 | Message list | A fixed small store with a lens, a focused docmem, a read-set, a chat with a summary node | The list matches a stored fixture: order of the six parts, roster contents, docmem order by last update, summary as a tool-call pair | not yet covered |
-| R-68 | Context message | An unfocused whole docmem; a focused one; one cut by the budget; both | No marker; focus marker; partial marker; both in that order, then a blank line; node blocks indented by depth | not yet covered |
-| R-69 | Model request | Scripted replies: normal; empty stop then normal; empty stop twice; no choices; choice with error; empty with length; missing usage | Content and usage returned; one retry on another provider; errors as ruled; zero usage when absent | not yet covered |
-| R-70 | Retry and blame | Each status class; a network failure; a timeout; retryable failures that recover on the third try and that never recover; a cancel during a wait | Blame and retryable as tabled; waits follow RETRY_DELAYS with a notice before each; the last error stands; the cancel ends the call at once | not yet covered |
-| R-71 | Turn cycle | Scripted runs ending by finish, suspend, depth limit, cancel, and a model failure | Reasons as ruled; every reply and every output recorded as message nodes in order; usage summed, and readable after a failure | not yet covered |
-| R-72 | Nudge | Tool-less replies once, twice then a call, and NUDGE_LIMIT times; a reply with native markup; a chat run with a tool-less reply | A nudge after each until the limit, then no_commands; the markup message for markup; the chat run ends at once | not yet covered |
+| R-66 | Chat session creation | Create a chat docmem | A root with context chat_session:date:<timestamp> and no children | automated |
+| R-67 | Message list | A fixed small store with a lens, a focused docmem, a read-set, a chat with a summary node | The list matches a stored fixture: order of the six parts, roster contents, docmem order by last update, summary as a tool-call pair | automated |
+| R-68 | Context message | An unfocused whole docmem; a focused one; one cut by the budget; both | No marker; focus marker; partial marker; both in that order, then a blank line; node blocks indented by depth | automated |
+| R-69 | Model request | Scripted replies: normal; empty stop then normal; empty stop twice; no choices; choice with error; empty with length; missing usage | Content and usage returned; one retry on another provider; errors as ruled; zero usage when absent | automated |
+| R-70 | Retry and blame | Each status class; a network failure; a timeout; retryable failures that recover on the third try and that never recover; a cancel during a wait | Blame and retryable as tabled; waits follow RETRY_DELAYS with a notice before each; the last error stands; the cancel ends the call at once | automated |
+| R-71 | Turn cycle | Scripted runs ending by finish, suspend, depth limit, cancel, and a model failure | Reasons as ruled; every reply and every output recorded as message nodes in order; usage summed, and readable after a failure | automated |
+| R-72 | Nudge | Tool-less replies once, twice then a call, and NUDGE_LIMIT times; a reply with native markup; a chat run with a tool-less reply | A nudge after each until the limit, then no_commands; the markup message for markup; the chat run ends at once | automated |
 | R-73 | State block parse and rewrite | Text with no block, a full block, unknown keys, a pair without "=", empty pairs, padded keys; rewrite of each; braces later in the instruction | Parsed states as ruled; rewrite changes only the block; unknown keys and order survive | not yet covered |
 | R-74 | Task selection | Trees with queued, waiting (with and without child tasks), running, done and failed tasks, summaries, and a task moved during a run | The first eligible task in preorder; nothing beneath a summary; nothing eligible stops the harness | not yet covered |
 | R-75 | Run a task | A first run; a rerun with a valid chat key; a rerun whose chat was deleted; a task with a model key and a lens | Counters start at 0; attempts rises by 1; the chat is reused or replaced; the model and lens are the task's | not yet covered |
@@ -164,7 +164,7 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 
 ## Status
 
-2026-11-30. The Rust crate has its node store, with every docmem tree operation; the agent command layer: the pytool parser, block extraction, validate-then-execute over a response, the task and chat routers with every agent command, and the tool prompts; and persistence: TOML export and import, text import, seeding and reseed. Those rows and the tree invariants are automated. Every other row is not yet covered, and R-56 is manual only.
+2026-11-30. The Rust crate has its node store, with every docmem tree operation; the agent command layer: the pytool parser, block extraction, validate-then-execute over a response, the task and chat routers with every agent command, and the tool prompts; persistence: TOML export and import, text import, seeding and reseed; and one agent run: the OpenRouter client with its retries, chat session creation, the message list, and the agent loop with its nudges, token limit and cancellation. Those rows and the tree invariants are automated. Every other row is not yet covered, and R-56 is manual only.
 
 Partial coverage:
 
@@ -174,4 +174,5 @@ Partial coverage:
 - R-41: the server, whose start runs seeding after opening the store, is not built, so the tests open the store and call seeding themselves.
 - R-60: the "execution error" branch is not tested: no Rust command fails by raising, since every store error comes back as a failed result.
 - R-64: the client interface is not built, so its half is tested against the store, which the interface will call: the store accepts the long field.
-- R-65: the message list is not built; the three prompts are tested as the one string `tool_prompts()` that it will send.
+- R-69: the request goes through a scripted transport; the real transport's URL, bearer and X-Title headers and its REQUEST_TIMEOUT setting are not exercised, since no test may touch the network.
+- R-70: a network failure and the request timeout are tested through the errors they become; the mapping of a real transport failure to one or the other is not exercised.

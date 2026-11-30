@@ -213,7 +213,7 @@ Other keys are carried along untouched.
 - **Atomic operations.** Every store operation either completes or leaves the store as it was.
 - **Explicit creation.** A docmem exists only after an explicit create. Reading a root that does not exist is an error and creates nothing.
 - **Traversal only.** Serializing a docmem is a tree walk; it generates no text.
-- **One chat test.** Whether a docmem is a chat is decided in one place, by its root's context type. **[D, unbuilt]**
+- **One chat test.** Whether a docmem is a chat is decided in one place, by its root's context type.
 - **No automatic summaries.** The agent loop never creates a summary node. Chat history is compressed only when an agent or the user adds a summary.
 - **Sequential tasks.** A harness runs one task at a time.
 - **One harness run.** At most one harness is started in the process, whatever the number of task docmems. **[D, unbuilt]**
@@ -756,6 +756,7 @@ error inside a choice: Provider error in response: <message>
 network failure:       Network failure: <message>
 timeout:               Request timed out after <REQUEST_TIMEOUT>s
 no choices:            Invalid response structure - no choices array
+not JSON:              Response is not JSON: <parser message>                                      [P]
 empty, reason length:  Response truncated (finish_reason=length) - the model ran out of tokens before producing content, likely spent on reasoning; increase maxTokens
 empty, has reasoning:  Model returned reasoning but no message content (<detail>)
 empty otherwise:       Empty message content (<detail>)

@@ -2,7 +2,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub trait Clock {
+pub trait Clock: Send {
     /// The current time as ISO 8601 UTC with milliseconds, e.g. 2026-11-30T03:45:16.546Z.
     fn now(&self) -> String;
 }

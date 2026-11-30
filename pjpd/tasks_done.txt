@@ -144,6 +144,26 @@ Done when: cargo test passes; a round-trip test exports and re-imports a tree co
 
 Decided: the importer reads every file the JavaScript exporter wrote but fixes two quirks: the context string splits on the first two colons only (values such as ISO timestamps contain colons), and leading and trailing whitespace of content is preserved. The exporter writes content so that it round-trips exactly. Imported text files produce readonly nodes under a writable root. Add to the done-when: toml/dump.toml (when present locally) imports every root including task and chat roots; a reseed test edits the root prompt, reseeds, and finds the shipped text.
 ----
+Priority:   91
+Status: Done
+ID: rs-agentloop-98sn
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T04:53:18Z
+
+Port the OpenRouter client, the message-list builder and the agent loop to Rust.
+
+Goal: one agent run (model calls, command execution, termination) works headless against the Rust store.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
+
+Build: a model-client trait with one method taking the message list and returning content plus usage (prompt and completion tokens), so tests use a scripted client; an OpenRouter implementation with reqwest porting browser/js/OpenRouterAPI.js: request body, 300 second timeout, the empty-stop retry on another provider, response validation, the blame and retryable classification by status, retry on the fixed delay schedule with a callback before each wait, cancellation during a wait, usage extraction (zero with a warning when absent). The API key is read from OPENROUTER_API_KEY by the caller and passed in. A chat module porting browser/js/docmem_chat.js: chat session creation, appending user and assistant messages, the message list in the specified order (root prompt, lens, prompts, roster, docmem expansions sorted by last-updated, chat messages; summary nodes as tool-call pairs), read-set and focus handling, cache_control markers. An agent-loop module porting browser/js/agent_loop.js: all options required, the turn cycle, nudges, token limit ending the run as budget, cancellation through a token checked before each model call and command, suspend/finish taking effect after the block with cancellation on a later failure, and the result carrying reason, summary, workDone and usage.
+
+Done when: cargo test passes using the scripted client only (no network in tests); the agent-loop and retry cases from browser/js/test_task_harness.html are ported; the message list for a fixed small database matches an expected JSON fixture; the covered CRITERIA rows read "automated".
+
+Decided: one predicate decides whether a docmem is a chat, a root with context_type chat_session; the roster and the expansion filter both use it, and no code tests the chat_ id prefix.
+----
 Priority:   90
 Status: Done
 ID: node-ids-gjb6

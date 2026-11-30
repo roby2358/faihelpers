@@ -1,0 +1,138 @@
+# docmem lens-voice
+[lens-voice]
+parent-node-id=
+context="root:purpose:document"
+content=""
+
+[lv1]
+parent-node-id=lens-voice
+context="prompt:purpose:text"
+content="Write in a plain voice."
+
+# docmem story
+[story]
+parent-node-id=
+context="root:purpose:document"
+content=""
+
+[ch1]
+parent-node-id=story
+context="chapter:title:one"
+content="Chapter one."
+
+[sum1]
+parent-node-id=story
+context="summary:chapters:two-three"
+content="Chapters two and three, summarized."
+
+[ch2]
+parent-node-id=sum1
+context="chapter:title:two"
+content="Chapter two."
+
+[ch3]
+parent-node-id=sum1
+context="chapter:title:three"
+content="Chapter three."
+
+[ch4]
+parent-node-id=story
+context="chapter:title:four"
+content="Chapter four."
+
+# docmem notes
+[notes]
+parent-node-id=
+context="root:purpose:document"
+content=""
+
+[n1]
+parent-node-id=notes
+context="note::"
+content="Note one."
+
+[n2]
+parent-node-id=notes
+context="note::"
+content="Note two."
+
+[n2a]
+parent-node-id=n2
+context="note::"
+content="Note two, detail."
+
+# docmem chat_other
+[chat_other]
+parent-node-id=
+context="chat_session:date:2026-12-01T00:00:00.000Z"
+content="another chat"
+
+[co1]
+parent-node-id=chat_other
+context="message:role:user"
+content="Words from another chat."
+
+# docmem tasks
+[tasks]
+parent-node-id=
+context="task_list:tasks:2026-12-01T00:00:00.000Z"
+content="{read=story}"
+
+[t1]
+parent-node-id=tasks
+context="task::"
+content="""
+{status=queued}
+Write chapter five.
+"""
+
+# docmem talk
+[talk]
+parent-node-id=
+context="chat_session:date:2026-12-02T00:00:00.000Z"
+content="task t1"
+
+[m1]
+parent-node-id=talk
+context="message:role:user"
+content="Hello."
+
+[m2]
+parent-node-id=talk
+context="message:role:assistant"
+content="Hi."
+
+[s1]
+parent-node-id=talk
+context="summary:turns:three"
+content="Earlier turns, summarized with a \"quote\"."
+
+[m3]
+parent-node-id=s1
+context="message:role:user"
+content="Hidden under the summary."
+
+[m4]
+parent-node-id=talk
+context="message:role:tool"
+content="A tool result."
+
+[x1]
+parent-node-id=talk
+context="note::"
+content="Not a message."
+
+[m5]
+parent-node-id=talk
+context="message:role:system"
+content="A role the list skips."
+
+[m6]
+parent-node-id=talk
+context="message:speaker:user"
+content="A context name the list skips."
+
+[m7]
+parent-node-id=talk
+context="message:role:user"
+content="Latest."

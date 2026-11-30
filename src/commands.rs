@@ -68,6 +68,22 @@ pub struct Workspace<'a> {
     pub focus: &'a mut FocusRegistry,
 }
 
+/// The store and focus registry together, as a run shares them behind a lock.
+pub struct Memory {
+    pub store: Store,
+    pub focus: FocusRegistry,
+}
+
+impl Memory {
+    pub fn new(store: Store) -> Memory {
+        Memory { store, focus: FocusRegistry::new() }
+    }
+
+    pub fn workspace(&mut self) -> Workspace<'_> {
+        Workspace { store: &mut self.store, focus: &mut self.focus }
+    }
+}
+
 /// A command that fails returns its bare message as the error.
 type Outcome = Result<CommandResult, String>;
 

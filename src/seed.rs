@@ -10,7 +10,10 @@ pub struct SeedDocmem {
     pub toml: &'static str,
 }
 
-pub const SEEDS: &[SeedDocmem] = &[SeedDocmem { root_id: "root-prompt", toml: include_str!("seeds/root-prompt.toml") }];
+/// The seed docmem holding the base system prompt.
+pub const ROOT_PROMPT_ID: &str = "root-prompt";
+
+pub const SEEDS: &[SeedDocmem] = &[SeedDocmem { root_id: ROOT_PROMPT_ID, toml: include_str!("seeds/root-prompt.toml") }];
 
 impl Store {
     /// Creates each seed docmem whose root is absent; one that exists is left as it is.

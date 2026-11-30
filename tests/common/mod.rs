@@ -5,11 +5,16 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+use faihelpers::chat::create_chat_session;
 use faihelpers::clock::iso_from_millis;
 use faihelpers::{
-    execute_response, Call, Clock, CommandResult, Context, Execution, FocusRegistry, Node, Placement, Router, Store,
-    Workspace,
+    execute_response, Call, Clock, CommandResult, Context, Execution, FocusRegistry, Memory, ModelClient, ModelError,
+    ModelReply, Node, Placement, Router, RunOptions, Store, Usage, Workspace,
 };
+use tokio_util::sync::CancellationToken;
 use rusqlite::types::Value;
 use rusqlite::Connection;
 
@@ -182,4 +187,165 @@ pub fn reply_text(execution: Execution) -> String {
         Execution::Replied(reply) => reply.text,
         other => panic!("expected a reply, got {other:?}"),
     }
+}
+
+// ─── Agent runs ─────────────────────────────────────────────────────────────
+
+pub fn usage(prompt_tokens: u64, completion_tokens: u64) -> Usage {
+    Usage { prompt_tokens, completion_tokens }
+}
+
+/// One scripted answer to a model call.
+pub enum Step {
+    Reply(String, Usage),
+    Fail(ModelError),
+    /// Never answers, as a call in flight that only a cancel ends.
+    Hang,
+    /// Cancels the token, then answers.
+    CancelThenReply(CancellationToken, String),
+}
+
+pub fn reply(content: &str, prompt_tokens: u64, completion_tokens: u64) -> Step {
+    Step::Reply(content.to_string(), usage(prompt_tokens, completion_tokens))
+}
+
+/// A model client that answers from a script and keeps every message list it was sent.
+pub struct ScriptedClient {
+    steps: Mutex<VecDeque<Step>>,
+    pub requests: Mutex<Vec<Vec<serde_json::Value>>>,
+}
+
+impl ScriptedClient {
+    pub fn new(steps: Vec<Step>) -> ScriptedClient {
+        ScriptedClient { steps: Mutex::new(steps.into()), requests: Mutex::new(Vec::new()) }
+    }
+
+    pub fn calls(&self) -> usize {
+        self.requests.lock().unwrap().len()
+    }
+}
+
+impl ModelClient for ScriptedClient {
+    async fn chat(&self, messages: &[serde_json::Value]) -> Result<ModelReply, ModelError> {
+        self.requests.lock().unwrap().push(messages.to_vec());
+        let step = self.steps.lock().unwrap().pop_front().expect("the script ran out of steps");
+        match step {
+            Step::Reply(content, usage) => Ok(ModelReply { content, usage }),
+            Step::Fail(error) => Err(error),
+            Step::Hang => std::future::pending().await,
+            Step::CancelThenReply(token, content) => {
+                token.cancel();
+                Ok(ModelReply { content, usage: usage(0, 0) })
+            }
+        }
+    }
+}
+
+/// A store holding one empty chat docmem with the given id.
+pub fn memory_with_chat(chat_id: &str) -> Mutex<Memory> {
+    let mut store = memory_store();
+    create_chat_session(&mut store, chat_id).expect("create chat");
+    Mutex::new(Memory::new(store))
+}
+
+/// A run with no token limit, no nudge, no read-set and no lens.
+pub fn plain_options(max_depth: usize, cancel: CancellationToken) -> RunOptions {
+    RunOptions {
+        summary_line: "test run".to_string(),
+        max_depth,
+        token_limit: None,
+        cancel,
+        nudge: None,
+        read_set: None,
+        lens: None,
+    }
+}
+
+/// The chat's children as (context type, role, text).
+pub fn transcript(memory: &Mutex<Memory>, chat_id: &str) -> Vec<(String, String, String)> {
+    let memory = memory.lock().unwrap();
+    memory
+        .store
+        .children(chat_id)
+        .expect("chat children")
+        .into_iter()
+        .map(|n| (n.context_type, n.context_value, n.text))
+        .collect()
+}
+
+/// The chat's message roles and texts, in order.
+pub fn messages(memory: &Mutex<Memory>, chat_id: &str) -> Vec<(String, String)> {
+    transcript(memory, chat_id).into_iter().map(|(_, role, text)| (role, text)).collect()
+}
+
+// ─── The OpenRouter client over a scripted transport ────────────────────────
+
+/// A transport that answers from a script and keeps every request body it was sent.
+pub struct ScriptedTransport {
+    replies: Mutex<VecDeque<Result<faihelpers::openrouter::HttpReply, ModelError>>>,
+    pub bodies: Mutex<Vec<serde_json::Value>>,
+}
+
+impl ScriptedTransport {
+    pub fn new(replies: Vec<Result<faihelpers::openrouter::HttpReply, ModelError>>) -> ScriptedTransport {
+        ScriptedTransport { replies: Mutex::new(replies.into()), bodies: Mutex::new(Vec::new()) }
+    }
+}
+
+impl faihelpers::openrouter::Transport for ScriptedTransport {
+    async fn post(&self, body: &serde_json::Value) -> Result<faihelpers::openrouter::HttpReply, ModelError> {
+        self.bodies.lock().unwrap().push(body.clone());
+        self.replies.lock().unwrap().pop_front().expect("the transport script ran out")
+    }
+}
+
+pub fn http(status: u16, status_text: &str, body: serde_json::Value) -> Result<faihelpers::openrouter::HttpReply, ModelError> {
+    Ok(faihelpers::openrouter::HttpReply { status, status_text: status_text.to_string(), body: body.to_string() })
+}
+
+/// A 200 reply with one choice holding the content, and the usage.
+pub fn completion(content: &str, prompt_tokens: u64, completion_tokens: u64) -> Result<faihelpers::openrouter::HttpReply, ModelError> {
+    http(
+        200,
+        "OK",
+        serde_json::json!({
+            "choices": [{ "message": { "role": "assistant", "content": content }, "finish_reason": "stop" }],
+            "usage": { "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens },
+        }),
+    )
+}
+
+/// Retry waits that return at once, recorded by the notice callback instead.
+pub fn instant_retry(delays: &[u64]) -> faihelpers::model::Retry {
+    faihelpers::model::Retry {
+        delays: delays.iter().map(|&s| std::time::Duration::from_secs(s)).collect(),
+        sleep: std::sync::Arc::new(|_| Box::pin(async {})),
+    }
+}
+
+/// Every retry notice, as its text.
+pub type Notices = std::sync::Arc<Mutex<Vec<String>>>;
+
+pub fn notice_recorder() -> (Notices, faihelpers::model::RetryNoticeFn) {
+    let notices: Notices = std::sync::Arc::new(Mutex::new(Vec::new()));
+    let sink = notices.clone();
+    let notice: faihelpers::model::RetryNoticeFn =
+        std::sync::Arc::new(move |error, delay| sink.lock().unwrap().push(faihelpers::model::retry_notice(error, delay)));
+    (notices, notice)
+}
+
+/// A client over the scripted transport with instant waits on the given delays.
+pub fn scripted_openrouter(
+    replies: Vec<Result<faihelpers::openrouter::HttpReply, ModelError>>,
+    delays: &[u64],
+) -> (faihelpers::openrouter::OpenRouterClient<ScriptedTransport>, Notices) {
+    let (notices, notice) = notice_recorder();
+    let client = faihelpers::openrouter::OpenRouterClient::new(
+        ScriptedTransport::new(replies),
+        "test/model",
+        instant_retry(delays),
+        notice,
+        CancellationToken::new(),
+    );
+    (client, notices)
 }

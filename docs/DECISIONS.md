@@ -306,6 +306,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-09-12 — generic nudge built with the harness.
   - 2026-09-12 — markup-specific nudge added.
+  - 2026-11-30 — built in the service: `agent_loop::task_nudge` with the two messages and the native-markup test, used through the loop's nudge option.
 
 ### D-35 The task message leads with doing the work — *Decided*
 - **Alternatives:** leading with how to split a task into children.
@@ -336,6 +337,7 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-09-07 — decided as a precondition for unattended runs.
   - 2026-09-12 — stop built.
   - 2026-11-30 — retry with backoff and the session token budget built.
+  - 2026-11-30 — built in the service: retries on RETRY_DELAYS with a notice callback before each wait, the wait ended at once by the cancel token; the agent loop's token limit ends a run as budget. The harness's session budget is still to be built.
 
 ### D-39 Service failures are not the task's fault — *Decided*
 - **Alternatives:** counting every model failure against the running task.
@@ -343,6 +345,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** by reading the earlier code path: three instant failures folded a task and moved to the next. The user confirmed on 2026-11-30 that a 403 can be a refusal.
 - **History:**
   - 2026-11-30 — built in the browser version.
+  - 2026-11-30 — built in the service: `model::classify_status` and the model error carry blame and retryability as in the browser; a reply that is not JSON is an error without blame, its text `Response is not JSON: <parser message>` proposed, since the browser passed the parser's own message through.
 
 ### D-40 The budget is counted in tokens, not cost — *Decided*
 - **Alternatives:** a budget in credits.
@@ -362,6 +365,7 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-09-07 — a run container with a summary for runs with tool rounds.
   - 2026-09-07 — turns moved directly under the chat root; runs wrapped only afterwards.
   - 2026-09-07 — all automatic summaries removed.
+  - 2026-11-30 — built in the service: the Rust agent loop records only message nodes.
 
 ### D-42 Docmem context comes before the conversation — *Decided*
 - **Alternatives:** docmems after the conversation, which caches the conversation prefix better.
@@ -370,6 +374,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-09-07 — docmems placed last, with a trailing `$ System.turn()` user message so the list ended on a user turn (DeepSeek V4 Flash returned an empty reply when it ended on a system message).
   - 2026-09-07 — docmems moved ahead of the conversation; the trailing message dropped.
+  - 2026-11-30 — built in the service: `chat::message_list` sends root prompt, lens, tool prompts, roster and docmem context messages ahead of the chat's children.
 
 ### D-43 A chat is identified by its root's context type — *Decided*
 - **Alternatives:** the `chat_` id prefix.
@@ -377,6 +382,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built in the service: `chat::is_chat` is the one predicate; the roster and the expansion filter both use it, and nothing tests the `chat_` prefix.
 
 ### D-44 Completion settings: reasoning on, a 32000-token ceiling, one retry on another provider for an empty stop — *Decided*
 - **Alternatives:** reasoning off by default; a lower ceiling.
@@ -385,6 +391,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-09-07 — reasoning flag (off), ceiling and provider retry added.
   - 2026-09 — reasoning turned on when models that require it were added.
+  - 2026-11-30 — built in the service: `openrouter.rs` sends reasoning on and MAX_TOKENS, and asks once more with `provider.ignore` after an empty stop that names its provider.
 
 ### D-45 Model defaults: a pro-tier model for the interactive chat — *Decided*
 - **Alternatives:** the cheapest flash model as default.
@@ -436,6 +443,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-09-12 — agent loop, chat and harness take every option explicitly.
+  - 2026-11-30 — built in the service: `RunOptions` has no defaults and the OpenRouter client takes its delay schedule, pause, notice callback and cancel token explicitly.
 
 ### Service
 
@@ -547,6 +555,9 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-11-30 — built in part: a pytool parse error now reads `line <l>, column <c>: expected <tokens> but found <char or end of input>`. The other three rules belong to the harness and chat tasks.
 
 ## Records
+
+### 2026-11-30 — Model client, message list and agent loop ported to the Rust crate
+`src/model.rs` (the model-client trait, usage, blame and the retry loop), `src/openrouter.rs` (the OpenRouter client over a transport, with the reqwest transport), `src/chat.rs` (the one chat test, chat session creation, message recording, the message list) and `src/agent_loop.rs` (the turn cycle, nudges, token limit, cancellation) cover R-45, R-46 and R-66 to R-72. The crate now uses tokio, tokio-util's cancellation token and reqwest. A run shares the store and focus registry behind one mutex held only between awaits, so the clock is now required to be `Send`. The message list is checked against two committed fixtures under `tests/R-67/`. The running read-set's growth when a worker creates a docmem stays with the harness, which wraps the router.
 
 ### 2026-11-30 — TOML interchange, text import and seeding ported to the Rust crate
 `src/persist/toml.rs` holds the format (pure text in and out), `src/persist/mod.rs` the store side (export, export all, import of one docmem, import of a dump, text import) and `src/seed.rs` seeding and reseed, covering R-14 and R-38 to R-42 and the import and reseed halves of R-2, R-6 and R-10. The decisions on interchange, readonly imports, seeding, taken ids and the importer's refusals carry their own History lines.
