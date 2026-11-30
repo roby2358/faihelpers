@@ -226,6 +226,7 @@ Other keys are carried along untouched.
 - **Nothing starts itself.** After a restart no run is active until a client starts one. **[D]**
 - **Key stays home.** The OpenRouter key is never sent to a client. **[D]**
 - **Local only.** The server listens on the loopback address only. **[D]**
+- **Own page only.** The server answers a request only when its Host is `127.0.0.1:<port>` or `localhost:<port>` for the configured port, and upgrades `/ws` only when Origin is absent or is `http://127.0.0.1:<port>` or `http://localhost:<port>`. Any other Host or Origin gets 403, so a web page on another site cannot drive the service. A configuration's Debug text shows the key only as `<set>` or `<unset>`. **[P]**
 - **Thin client.** The web UI holds no docmem, loop or harness logic; every action is one interface command. **[D, unbuilt]**
 
 ## 3 Storage and interchange
@@ -994,6 +995,8 @@ a new connection is sent nothing until it asks
 ```
 start: load .env when present; FAIHELPERS_DB or FAIHELPERS_PORT missing: exit naming it
        open the store; seed; listen on 127.0.0.1:<port>; serve web/ at / and the socket at /ws
+       every request: Host not 127.0.0.1:<port> or localhost:<port> -> 403
+       /ws upgrade: Origin present and not http://127.0.0.1:<port> or http://localhost:<port> -> 403
 no run is started. A missing OPENROUTER_API_KEY only makes harness and chat starts fail with a clear error
 shutdown: cancel any run (its task ends as aborted when there is time; otherwise the stale-running reset repairs it)
 ```
@@ -1123,6 +1126,7 @@ Normal use: the user creates a task docmem, adds tasks, picks a model and a budg
 | The server stops mid-run | The task is left running; the next start resets it to queued | Stale-running reset |
 | A client sends a command for a missing node | An error reply; nothing changes | Requests and events |
 | Another machine tries to connect | The server listens on loopback only | Process lifecycle |
+| A web page on another site connects to the socket | The Origin check on the /ws upgrade and the Host check on every request refuse it with 403 | Process lifecycle |
 
 ## Open questions
 

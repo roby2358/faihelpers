@@ -7,12 +7,20 @@ pub const DB_VAR: &str = "FAIHELPERS_DB";
 pub const PORT_VAR: &str = "FAIHELPERS_PORT";
 pub const KEY_VAR: &str = "OPENROUTER_API_KEY";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Config {
     pub db: PathBuf,
     pub port: u16,
     /// None when unset or empty; harness and chat starts are then refused.
     pub api_key: Option<String>,
+}
+
+/// Debug output shows whether the key is set, never the key.
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let key = if self.api_key.is_some() { "<set>" } else { "<unset>" };
+        f.debug_struct("Config").field("db", &self.db).field("port", &self.port).field("api_key", &format_args!("{key}")).finish()
+    }
 }
 
 impl Config {

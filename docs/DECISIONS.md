@@ -590,6 +590,13 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-11-30 — proposed and built (R-134), settling the open question of how a client learns of a failed chat run.
 
+### D-69 Only the service's own page may use the socket — *Proposed*
+- **Alternatives:** no check, relying on the loopback bind; a per-start secret token in the page URL, sent on the WebSocket and checked by the server.
+- **Why:** a browser applies no same-origin rule to WebSocket connections, so any page the user has open could connect to the loopback port, read every docmem and start runs that spend tokens. Checking Origin on the upgrade refuses such pages, and checking Host on every request blocks DNS rebinding. A request with no Origin is a non-browser client, which can already reach the port. A token would also stop other local programs but needs the page URL to carry a secret and every client to hold it.
+- **Evidence:** none.
+- **History:**
+  - 2026-11-30 — proposed and built (R-135), with a hand-written Debug for the configuration so the key stays out of debug output.
+
 ## Records
 
 ### 2026-11-30 — The service binary: server, WebSocket interface and chat run

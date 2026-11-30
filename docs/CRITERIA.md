@@ -142,6 +142,7 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 | R-132 | Command chat.stop | chat.stop during a chat run and with none active | The run ends as cancelled and a chat_status event follows; with none active, an error reply | automated |
 | R-133 | One chat run | A chat send during a harness run; a second chat send during a chat run | The first runs alongside the harness; the second gets an error reply | automated |
 | R-134 | Event chat_error | A chat run ends on a model error; one reaches the turn limit; one is stopped by chat.stop | The first two send chat_error with chat and message to every client, then chat_status with working false; the stopped run sends no chat_error | automated |
+| R-135 | Own page only | A connection to /ws with no Origin, with the service's own origin by 127.0.0.1 and by localhost, with another site's origin, another port's origin and the origin "null"; a request for /ws and for / with another Host; a Config formatted with {:?} | No Origin and the own origins upgrade; every other Origin and every other Host gets 403; the Debug text holds "<set>" or "<unset>" and never the key | automated |
 
 ## U — UI
 
@@ -187,4 +188,5 @@ Partial coverage:
 - R-87 to R-123: "no change" is an unchanged export of every docmem, which does not cover the focus registry; the matching events are checked as their arrival at a second client, not as the absence of others.
 - R-134: the turn limit is reached with a scripted model that never ends the run; no real model error text is produced.
 - R-126 to R-129: the expected events arrive in order with the tabled fields; that no extra one follows is checked only for docmem_changed and roots_changed (R-124, R-125).
+- R-135: the Origin and Host headers are sent by a hand-written request; a browser's own behavior is not exercised.
 - R-130: the retry notice is played through the notice callback the server gave the model client, not produced by a failing transport.

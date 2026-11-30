@@ -202,6 +202,22 @@ Summarize tool results before feeding them back to the model. After a turn's pyt
 ----
 Priority:   89
 Status: Done
+ID: ws-origin-9q4a
+Created: 2026-11-30T06:09:04Z
+Updated: 2026-11-30T06:26:46Z
+
+Refuse WebSocket connections that do not come from the service's own page, and keep the OpenRouter key out of debug output.
+
+Goal: only the web UI served by this process can drive it. Today the service (a Rust crate at the repository root, server code in src/server/) listens on 127.0.0.1 and accepts any WebSocket upgrade at /ws. A browser applies no same-origin rule to WebSocket connections, so any web page the user has open could connect to ws://127.0.0.1:<port>/ws, read every docmem, and start harness runs that spend tokens. Listening on loopback does not prevent this.
+
+Design: on the /ws upgrade, read the Origin header. Accept the upgrade when Origin is absent (a non-browser client such as a test or a script) or when it is exactly http://127.0.0.1:<port> or http://localhost:<port> for the configured port. Refuse any other Origin with HTTP 403 before upgrading. Also check the Host header the same way on every request (static files and /ws), refusing other hosts with 403, which blocks DNS-rebinding pages. Separately, the Config struct derives Debug and holds the key: give it a hand-written Debug that prints the key as "<set>" or "<unset>".
+
+Docs: the design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format. Add an invariant "Own page only" to ONTOLOGY, extend the Process lifecycle rule and the abuse table (a row for "a web page on another site connects to the socket"), add a CRITERIA R-row with the next free id owning tests/R-n/main.rs, and add a DECISIONS entry marked Proposed (alternatives: no check; a per-start secret token in the page URL).
+
+Done when: cargo test passes, including a test that connects with no Origin (accepted), with the service's own origin by both host names (accepted), with Origin http://evil.example (403), and with Host evil.example (403); a test that formats Config with {:?} and finds no key text; the new CRITERIA row reads "automated".
+----
+Priority:   89
+Status: Done
 ID: rs-ws-server-ca5j
 Created: 2026-11-30T02:04:09Z
 Updated: 2026-11-30T06:08:59Z

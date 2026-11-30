@@ -1,6 +1,7 @@
 //! The service: one process that owns the store, at most one harness run, at most one chat
 //! run, the focus registry, the recent log lines and the connected clients. HTTP serves the
-//! web UI's static files at /; everything else goes over the WebSocket at /ws.
+//! web UI's static files at /; everything else goes over the WebSocket at /ws. Only requests
+//! from the service's own page are answered.
 
 pub mod config;
 pub mod protocol;
@@ -13,8 +14,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::State;
-use axum::response::Response;
+use axum::extract::{Request, State};
+use axum::http::{header, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use futures_util::{SinkExt, StreamExt};
@@ -212,9 +215,46 @@ pub async fn bind(port: u16) -> Result<TcpListener, String> {
     TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await.map_err(|e| format!("cannot listen on 127.0.0.1:{port}: {e}"))
 }
 
-/// The static files at / and the socket at /ws.
-pub fn router<S: ModelSource>(server: Arc<Server<S>>, web_dir: PathBuf) -> Router {
-    Router::new().route("/ws", get(upgrade::<S>)).fallback_service(ServeDir::new(web_dir)).with_state(server)
+/// The static files at / and the socket at /ws, answering only requests that name this
+/// service's own address as Host and, on /ws, as Origin when they send one.
+pub fn router<S: ModelSource>(server: Arc<Server<S>>, web_dir: PathBuf, port: u16) -> Router {
+    let own = Arc::new(OwnAddress::new(port));
+    Router::new()
+        .route("/ws", get(upgrade::<S>))
+        .fallback_service(ServeDir::new(web_dir))
+        .layer(middleware::from_fn(move |request: Request, next: Next| own_page_only(own.clone(), request, next)))
+        .with_state(server)
+}
+
+/// The two names the service's own page is reached by, as Host values and as Origin values.
+struct OwnAddress {
+    hosts: [String; 2],
+    origins: [String; 2],
+}
+
+impl OwnAddress {
+    fn new(port: u16) -> OwnAddress {
+        let hosts = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
+        let origins = hosts.clone().map(|host| format!("http://{host}"));
+        OwnAddress { hosts, origins }
+    }
+
+    fn allows(&self, request: &Request) -> bool {
+        let header = |name| request.headers().get(name);
+        let is_one_of = |value: &header::HeaderValue, allowed: &[String; 2]| allowed.iter().any(|a| value.as_bytes() == a.as_bytes());
+        let host_ok = header(header::HOST).is_some_and(|host| is_one_of(host, &self.hosts));
+        let origin_ok = request.uri().path() != "/ws" || header(header::ORIGIN).is_none_or(|origin| is_one_of(origin, &self.origins));
+        host_ok && origin_ok
+    }
+}
+
+/// 403 for a Host that is not this service's, and for an Origin on /ws that is not its own
+/// page; no Origin means a client that is not a browser page.
+async fn own_page_only(own: Arc<OwnAddress>, request: Request, next: Next) -> Response {
+    if own.allows(&request) {
+        return next.run(request).await;
+    }
+    (StatusCode::FORBIDDEN, "forbidden").into_response()
 }
 
 async fn upgrade<S: ModelSource>(socket: WebSocketUpgrade, State(server): State<Arc<Server<S>>>) -> Response {
@@ -272,7 +312,7 @@ pub async fn launch<S: ModelSource>(
     let listener = bind(port).await?;
     let addr = listener.local_addr().map_err(error_text)?;
     let server = Server::new(store, source, log_clock);
-    let app = router(server.clone(), web_dir);
+    let app = router(server.clone(), web_dir, addr.port());
     let shutdown = server.shutdown.clone();
     let serve = tokio::spawn(async move {
         let serving = axum::serve(listener, app).with_graceful_shutdown(async move { shutdown.cancelled().await });
