@@ -1,5 +1,6 @@
 //! The node store: one SQLite database, one connection, one table of nodes.
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -9,6 +10,7 @@ use crate::error::{Result, StoreError};
 use crate::node::{
     estimate_tokens, generate_node_id, interpolate, Context, Node, ORDER_STEP, RESERVED_ID,
 };
+use crate::traverse::{nodes_in, root_of_in, walk_in};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS nodes (
@@ -31,7 +33,7 @@ CREATE INDEX IF NOT EXISTS nodes_parent_order ON nodes (parent_id, order_value);
 const COLUMNS: &str = "id, parent_id, text, order_value, token_count, created_at, updated_at, \
                        context_type, context_name, context_value, readonly, hash";
 
-/// Where create_node puts the new node relative to its anchor.
+/// Where a created, moved or copied node goes relative to its anchor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Placement {
     AppendChild,
@@ -65,6 +67,10 @@ impl Store {
         let _mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
         conn.execute_batch(SCHEMA)?;
         Ok(Store { conn, clock })
+    }
+
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
     }
 
     pub fn find(&self, id: &str) -> Result<Option<Node>> {
@@ -118,11 +124,7 @@ impl Store {
     ) -> Result<Node> {
         let now = self.clock.now();
         let tx = self.conn.transaction()?;
-        let mut slot = find_slot(&tx, placement, anchor_id)?;
-        if slot.exhausted {
-            renumber(&tx, &slot.parent_id, &now)?;
-            slot = find_slot(&tx, placement, anchor_id)?;
-        }
+        let slot = place(&tx, placement, anchor_id, &now)?;
         let id = fresh_id(&tx)?;
         let node = new_node(id, Some(slot.parent_id), text, slot.order_value, context, &now);
         insert(&tx, &node)?;
@@ -148,6 +150,123 @@ impl Store {
         node.context_value = context.context_value.clone();
         write_locked(&self.conn, read, node, &self.clock.now())
     }
+
+    /// Deletes the node and every descendant, descendants first.
+    pub fn delete_subtree(&mut self, id: &str) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        for node in nodes_in(&tx, id)?.iter().rev() {
+            tx.execute("DELETE FROM nodes WHERE id = ?1", [&node.id])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Moves a node, with its subtree, relative to a target in the same docmem.
+    pub fn move_node(&mut self, placement: Placement, id: &str, target_id: &str) -> Result<Node> {
+        let now = self.clock.now();
+        let tx = self.conn.transaction()?;
+        let node = require_in(&tx, id)?;
+        let target = require_in(&tx, target_id)?;
+        check_move(&tx, placement, &node, &target)?;
+        let slot = place(&tx, placement, target_id, &now)?;
+        // Renumbering may have rewritten the node itself, so it is read again.
+        let read = require_in(&tx, id)?;
+        let mut moved = read.clone();
+        moved.parent_id = Some(slot.parent_id);
+        moved.order_value = slot.order_value;
+        let moved = write_locked(&tx, &read, moved, &now)?;
+        tx.commit()?;
+        Ok(moved)
+    }
+
+    /// Copies a subtree, read whole before anything is written, relative to a target in
+    /// any docmem. Returns the copy's top node.
+    pub fn copy_node(&mut self, placement: Placement, id: &str, target_id: &str) -> Result<Node> {
+        let now = self.clock.now();
+        let tx = self.conn.transaction()?;
+        let source = walk_in(&tx, id, &|_| true)?;
+        let slot = place(&tx, placement, target_id, &now)?;
+        let mut places: HashMap<String, (String, f64)> =
+            HashMap::from([(id.to_string(), (slot.parent_id, slot.order_value))]);
+        let mut copies = Vec::with_capacity(source.len());
+        for visit in &source {
+            let (parent_id, order_value) = places.remove(&visit.node.id).expect("preorder places a parent first");
+            let copy = copy_of(&visit.node, fresh_id(&tx)?, parent_id, order_value, &now);
+            insert(&tx, &copy)?;
+            for (i, child) in visit.children.iter().enumerate() {
+                places.insert(child.id.clone(), (copy.id.clone(), (i + 1) as f64 * ORDER_STEP));
+            }
+            copies.push(copy);
+        }
+        tx.commit()?;
+        Ok(copies.swap_remove(0))
+    }
+
+    /// Puts a new node where the sibling range start..=end was and moves the range under it.
+    pub fn add_summary(&mut self, start_id: &str, end_id: &str, text: &str, context: &Context) -> Result<Node> {
+        let now = self.clock.now();
+        let tx = self.conn.transaction()?;
+        let range = sibling_range(&tx, start_id, end_id)?;
+        let first = range.first().expect("a range holds its start");
+        let last = range.last().expect("a range holds its end");
+        let order_value = (first.order_value + last.order_value) / 2.0;
+        let parent_id = first.parent_id.clone();
+        let summary = new_node(fresh_id(&tx)?, parent_id, text, order_value, context, &now);
+        insert(&tx, &summary)?;
+        for node in &range {
+            let mut moved = node.clone();
+            moved.parent_id = Some(summary.id.clone());
+            write_locked(&tx, node, moved, &now)?;
+        }
+        tx.commit()?;
+        Ok(summary)
+    }
+}
+
+/// Refuses a move across docmems, onto the node itself, beside a root, or to a parent
+/// inside the node's own subtree.
+fn check_move(conn: &Connection, placement: Placement, node: &Node, target: &Node) -> Result<()> {
+    if root_of_in(conn, &node.id)?.id != root_of_in(conn, &target.id)?.id {
+        return Err(StoreError::CrossDocmem { id: node.id.clone(), target: target.id.clone() });
+    }
+    if node.id == target.id {
+        return Err(StoreError::MoveOntoSelf { id: node.id.clone() });
+    }
+    let new_parent = match placement {
+        Placement::AppendChild => Some(target.id.clone()),
+        Placement::Before | Placement::After => target.parent_id.clone(),
+    };
+    let new_parent = new_parent.ok_or_else(|| StoreError::AnchorIsRoot { id: target.id.clone() })?;
+    let subtree: HashSet<String> = nodes_in(conn, &node.id)?.into_iter().map(|n| n.id).collect();
+    if subtree.contains(&new_parent) {
+        return Err(StoreError::MoveIntoOwnSubtree { id: node.id.clone(), target: target.id.clone() });
+    }
+    Ok(())
+}
+
+/// The siblings from start through end; they must share a parent, not be roots, and be in order.
+fn sibling_range(conn: &Connection, start_id: &str, end_id: &str) -> Result<Vec<Node>> {
+    let start = require_in(conn, start_id)?;
+    let end = require_in(conn, end_id)?;
+    if start.parent_id != end.parent_id {
+        return Err(StoreError::DifferentParents { start: start.id, end: end.id });
+    }
+    let parent_id = start.parent_id.clone().ok_or_else(|| StoreError::SummaryOfRoot { id: start.id.clone() })?;
+    let siblings = children_in(conn, &parent_id)?;
+    let index = |id: &str| siblings.iter().position(|s| s.id == id).ok_or_else(|| StoreError::NotFound { id: id.to_string() });
+    let (first, last) = (index(start_id)?, index(end_id)?);
+    if first > last {
+        return Err(StoreError::RangeReversed { start: start.id, end: end.id });
+    }
+    Ok(siblings[first..=last].to_vec())
+}
+
+/// A copy of a node with a new id and place: same text, context, token_count and readonly.
+fn copy_of(source: &Node, id: String, parent_id: String, order_value: f64, now: &str) -> Node {
+    let mut copy = new_node(id, Some(parent_id), &source.text, order_value, &source.context(), now);
+    copy.token_count = source.token_count;
+    copy.readonly = source.readonly;
+    copy
 }
 
 /// Refuses a node that is readonly as read or as stored now; a deleted node passes
@@ -203,16 +322,16 @@ fn node_from_row(row: &Row) -> rusqlite::Result<Node> {
     })
 }
 
-fn find_in(conn: &Connection, id: &str) -> Result<Option<Node>> {
+pub(crate) fn find_in(conn: &Connection, id: &str) -> Result<Option<Node>> {
     let sql = format!("SELECT {COLUMNS} FROM nodes WHERE id = ?1");
     Ok(conn.query_row(&sql, [id], node_from_row).optional()?)
 }
 
-fn require_in(conn: &Connection, id: &str) -> Result<Node> {
+pub(crate) fn require_in(conn: &Connection, id: &str) -> Result<Node> {
     find_in(conn, id)?.ok_or_else(|| StoreError::NotFound { id: id.to_string() })
 }
 
-fn children_in(conn: &Connection, parent_id: &str) -> Result<Vec<Node>> {
+pub(crate) fn children_in(conn: &Connection, parent_id: &str) -> Result<Vec<Node>> {
     let sql = format!("SELECT {COLUMNS} FROM nodes WHERE parent_id = ?1 ORDER BY order_value");
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map([parent_id], node_from_row)?;
@@ -249,6 +368,16 @@ fn fresh_id(conn: &Connection) -> Result<String> {
             return Ok(id);
         }
     }
+}
+
+/// The slot for a placement, renumbering the parent's children first when the gap has run out.
+fn place(conn: &Connection, placement: Placement, anchor_id: &str, now: &str) -> Result<Slot> {
+    let slot = find_slot(conn, placement, anchor_id)?;
+    if !slot.exhausted {
+        return Ok(slot);
+    }
+    renumber(conn, &slot.parent_id, now)?;
+    find_slot(conn, placement, anchor_id)
 }
 
 fn find_slot(conn: &Connection, placement: Placement, anchor_id: &str) -> Result<Slot> {

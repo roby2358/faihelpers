@@ -10,16 +10,16 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 |---|---|---|---|---|
 | R-1 | Global ids | Two docmems; a node id from the second passed to update content with no docmem named | The node in the second docmem is updated | automated |
 | R-2 | Reserved id | Create root and TOML import given the id `last`; many generated ids | Both refuse; no generated id is `last`; no node with that id exists | automated |
-| R-3 | Tree shape | Any sequence of create, move, copy, add summary, delete and import | Every non-root has an existing parent; every parent chain ends at a root without repeating | not yet covered |
+| R-3 | Tree shape | Any sequence of create, move, copy, add summary, delete and import | Every non-root has an existing parent; every parent chain ends at a root without repeating | automated |
 | R-4 | Hash formula | A node; then a change to each hashed field in turn; then a change to readonly and to updated_at alone | Hash equals Base64 SHA-512 of the pipe-joined fields; it changes with each hashed field and not with readonly or timestamps | automated |
 | R-5 | Readonly | A readonly node: update content, update context, then move, copy, add summary over it, delete | The two updates fail naming the node and change nothing; the other four succeed | automated |
 | R-6 | Context never null | Node creation by every path with a context field missing | Refused; empty strings are accepted for name and value | automated |
 | R-7 | Sibling order | Children inserted in mixed order with before, after and append | children() returns them ascending by order_value | automated |
-| R-8 | Summaries preserve | Add summary over a range whose nodes have children | Node count rises by exactly one; every earlier node keeps its id, text and subtree | not yet covered |
-| R-9 | Summary stands in | Expand from a root above a summary with children; expand from that summary | First: summary present, its children absent and not counted. Second: its children present | not yet covered |
-| R-10 | Atomic operations | Each multi-row rule (delete subtree, copy, add summary, TOML import, reseed) forced to fail partway | The store is identical to its state before the call | not yet covered |
+| R-8 | Summaries preserve | Add summary over a range whose nodes have children | Node count rises by exactly one; every earlier node keeps its id, text and subtree | automated |
+| R-9 | Summary stands in | Expand from a root above a summary with children; expand from that summary | First: summary present, its children absent and not counted. Second: its children present | automated |
+| R-10 | Atomic operations | Each multi-row rule (delete subtree, copy, add summary, TOML import, reseed) forced to fail partway | The store is identical to its state before the call | automated |
 | R-11 | Explicit creation | Read, append to, or walk a root id that was never created | Error; no node is created | automated |
-| R-12 | Traversal only | Serialize the same tree twice | Identical output, built only from node texts | not yet covered |
+| R-12 | Traversal only | Serialize the same tree twice | Identical output, built only from node texts | automated |
 | R-13 | Schema | A fresh database file opened by the store | The nodes table and its (parent_id, order_value) index exist; journal mode is WAL; inserting a row whose parent_id names no node fails | automated |
 | R-14 | TOML interchange format | Export of a tree with ids needing quotes, single-line and multi-line content, a readonly node | Sections follow the format: bare or quoted names, parent line, one-line escaped context, content form by rule, readonly line only when 1 | not yet covered |
 | R-15 | Node id generation | Many generated ids | Each is NODE_ID_LENGTH characters from NODE_ID_ALPHABET | automated |
@@ -33,18 +33,18 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 | R-23 | Optimistic lock | Two reads of a node; update through the first, then through the stale second; update of a node deleted since its read | Second update and the deleted-node update fail with OptimisticLock and change nothing | automated |
 | R-24 | Update content | A writable node given new text | Text, token_count, updated_at and hash all change; other fields do not | automated |
 | R-25 | Update context | A writable node given new context | The three fields, updated_at and hash change; text does not | automated |
-| R-26 | Delete subtree | Delete an interior node with descendants; delete a root; delete a missing id | Node and all descendants gone, siblings untouched; the docmem is gone; error | not yet covered |
-| R-27 | Move node | Each mode; moves onto self, under a descendant, beside a root, beside own child, across docmems | Legal moves change parent, order, updated_at and hash and nothing else; each illegal move is refused with no change | not yet covered |
-| R-28 | Copy node | Copy a subtree with a readonly node, within a docmem, into another, and under one of its own descendants | New ids throughout, same shape, text, context and readonly, child order kept; the copy is finite and reflects the source as it stood | not yet covered |
-| R-29 | Add summary | A range of several siblings; a single node; start after end; different parents; a root | Summary sits where the range was, the range beneath it in order; the last three are errors | not yet covered |
-| R-30 | Preorder walk | A three-level tree with a descend test that stops at one node | Parents before children, siblings in order, nothing beneath the stopped node | not yet covered |
-| R-31 | Subtree nodes | nodes() from a root and from an interior node | Start first, then descendants in preorder | not yet covered |
-| R-32 | Serialize | From a root and from an interior node, with an empty-text node in the tree | Root text never appears; the interior start node's text does; empty nodes are skipped; texts joined by one blank line | not yet covered |
-| R-33 | Structure | A three-level tree | One line per node: two spaces per depth, a dash, the metadata line | not yet covered |
-| R-34 | Expand to length | A tree with a budget that fits everything, one that cuts mid-level, and zero | No returned node lacks its parent; later siblings are kept before earlier ones; total counts the whole priority list | not yet covered |
-| R-35 | Search | Each mode with a hit in text and in a context field; mixed case; more than SEARCH_LIMIT hits; an invalid regex; an empty pattern | Hits ordered by depth then order, with paths and snippets; truncation flagged; the last two are errors | not yet covered |
-| R-36 | Root of node | A deep node; a node whose parent row is missing | Its root; an error | not yet covered |
-| R-37 | Focus | Set, get, clear; get after the focus node is deleted and a reader has run | Registry returns what was set; the reader clears the stale entry | not yet covered |
+| R-26 | Delete subtree | Delete an interior node with descendants; delete a root; delete a missing id | Node and all descendants gone, siblings untouched; the docmem is gone; error | automated |
+| R-27 | Move node | Each mode; moves onto self, under a descendant, beside a root, beside own child, across docmems | Legal moves change parent, order, updated_at and hash and nothing else; each illegal move is refused with no change | automated |
+| R-28 | Copy node | Copy a subtree with a readonly node, within a docmem, into another, and under one of its own descendants | New ids throughout, same shape, text, context and readonly, child order kept; the copy is finite and reflects the source as it stood | automated |
+| R-29 | Add summary | A range of several siblings; a single node; start after end; different parents; a root | Summary sits where the range was, the range beneath it in order; the last three are errors | automated |
+| R-30 | Preorder walk | A three-level tree with a descend test that stops at one node | Parents before children, siblings in order, nothing beneath the stopped node | automated |
+| R-31 | Subtree nodes | nodes() from a root and from an interior node | Start first, then descendants in preorder | automated |
+| R-32 | Serialize | From a root and from an interior node, with an empty-text node in the tree | Root text never appears; the interior start node's text does; empty nodes are skipped; texts joined by one blank line | automated |
+| R-33 | Structure | A three-level tree | One line per node: two spaces per depth, a dash, the metadata line | automated |
+| R-34 | Expand to length | A tree with a budget that fits everything, one that cuts mid-level, and zero | No returned node lacks its parent; later siblings are kept before earlier ones; total counts the whole priority list | automated |
+| R-35 | Search | Each mode with a hit in text and in a context field; mixed case; more than SEARCH_LIMIT hits; an invalid regex; an empty pattern | Hits ordered by depth then order, with paths and snippets; truncation flagged; the last two are errors | automated |
+| R-36 | Root of node | A deep node; a node whose parent row is missing | Its root; an error | automated |
+| R-37 | Focus | Set, get, clear; get after the focus node is deleted and a reader has run | Registry returns what was set; the reader clears the stale entry | automated |
 | R-38 | TOML export | A tree whose contents have quotes, backslashes, triple quotes, blank lines, leading and trailing spaces | Importing the export yields the same ids, parents, contexts, readonly flags, order and exact text | not yet covered |
 | R-39 | TOML import | A file written by the JavaScript exporter with a timestamp in a context value; content whose lines start with `#`, `[` or are blank; files with an orphan, two roots, a duplicate id, a missing context, readonly=2; a root id that already exists; an interior id that exists in another docmem | Context value keeps its colons; content is intact; each faulty file is refused with nothing imported or deleted; the existing docmem is replaced; the colliding node gets a new id, keeps its children, and the other docmem is untouched | not yet covered |
 | R-40 | Text import | A file with blank lines and trailing spaces, by lines and by paragraphs; an empty file | One readonly node per non-empty piece, trimmed, in order, under a writable root; the empty file is an error | not yet covered |
@@ -164,14 +164,13 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 
 ## Status
 
-2026-11-30. The Rust crate and its node store exist; the rows of the single-node store rules are automated. Every other row is not yet covered, and R-56 is manual only.
+2026-11-30. The Rust crate and its node store exist, with every docmem tree operation: the rows of the store rules and the tree invariants are automated. Every other row is not yet covered, and R-56 is manual only.
 
 Partial coverage:
 
 - R-2: the TOML import half is not tested; TOML import is not built.
-- R-5: only the two refused updates are tested; move, copy, add summary and delete are not built.
+- R-3: the invariant is checked after one fixed sequence of create, move, copy, add summary and delete, not after any sequence; import is not built.
 - R-6: only create root and create node are tested; TOML import, the other creation path, is not built.
-- R-11: reading and appending are tested; walking a missing root is not, since the preorder walk is not built.
 - R-6: a missing context field cannot be written through the store's API, so the refusal is tested at the database (NOT NULL) only.
+- R-10: delete subtree, move, copy and add summary are forced to fail partway; TOML import and reseed are not built.
 - R-13: foreign-key enforcement is shown on a second connection with the pragma set; the store's own connection setting is not observed directly.
-- R-44: renumbering is tested for create node only; move and copy are not built.

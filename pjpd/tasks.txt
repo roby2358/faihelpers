@@ -1,23 +1,3 @@
-Priority:   94
-Status: ToDo
-ID: rs-treeops-fzvd
-Created: 2026-11-30T02:04:08Z
-Updated: 2026-11-30T02:58:15Z
-
-Add the multi-node docmem operations to the Rust store.
-
-Goal: every tree operation the browser Docmem class offers exists in the Rust store, each atomic.
-
-Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
-
-The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
-
-Port from browser/js/docmem_tools/docmem.js, following the ONTOLOGY rules: delete subtree, move node (append-child, before, after) with cycle and same-root checks, copy node, add summary over a sibling range (reparents the range under the new summary node; accepts non-leaf nodes), preorder walk with a descend predicate, getNodes, serialize, structure, expandToLength (reverse breadth-first priority, no orphaned nodes, returns nodes and total count), literal/wildcard/regex search, root-of-node with cycle detection, and the per-root focus registry as in-memory state beside the store. Every operation that writes more than one row runs inside one rusqlite transaction and leaves no partial state on error. Add a test helper that builds a small tree from a literal description, in a shared helpers module.
-
-Done when: cargo test passes; each rule built here has tests in its tests/R-n/main.rs, including one test per multi-node operation that forces a failure midway and asserts the tree is unchanged; the covered CRITERIA rows read "automated".
-
-Decided: serialize skips only a root, so serializing from a non-root node includes that node's text. Search uses the Rust regex crate for both the row filter and the snippet, in all three modes; the filter may run in Rust over the subtree's rows instead of in SQL.
-----
 Priority:   93
 Status: ToDo
 ID: rs-commands-w84u

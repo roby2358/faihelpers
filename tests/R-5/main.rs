@@ -1,4 +1,5 @@
-//! R-5 Readonly: a readonly node refuses content and context updates.
+//! R-5 Readonly: a readonly node refuses content and context updates, and can still be
+//! moved, copied, summarized and deleted.
 
 #[path = "../common/mod.rs"]
 #[allow(dead_code)]
@@ -44,4 +45,19 @@ fn a_read_taken_before_the_node_became_readonly_is_refused() {
     let err = store.update_content(&stale, "rewritten").unwrap_err();
     assert!(matches!(&err, StoreError::Readonly { .. }));
     assert_eq!(store.require(&node.id).unwrap().text, "source text");
+}
+
+#[test]
+fn move_copy_add_summary_and_delete_succeed_on_a_readonly_node() {
+    let (mut store, id, _raw) = readonly_node("r5_tree_ops");
+    let other = append(&mut store, "doc", "other");
+    store.move_node(Placement::After, &id, &other.id).unwrap();
+    assert_eq!(child_ids(&store, "doc"), [other.id.clone(), id.clone()]);
+    let copy = store.copy_node(Placement::AppendChild, &id, &other.id).unwrap();
+    assert!(copy.readonly);
+    let summary = store.add_summary(&id, &id, "s", &Context::new("summary", "", "")).unwrap();
+    assert_eq!(store.require(&id).unwrap().parent_id, Some(summary.id));
+    assert!(store.require(&id).unwrap().readonly);
+    store.delete_subtree(&id).unwrap();
+    assert_eq!(store.find(&id).unwrap(), None);
 }

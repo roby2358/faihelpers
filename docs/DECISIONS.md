@@ -47,6 +47,7 @@ What was decided, why, and what changed when. This is the only document that loo
   - before 2026-07 — a full atomicity specification was written for SQLite; none of it was built, because the store became DuckDB WASM with auto-commit.
   - 2026-11-30 — reduced form decided; unbuilt.
   - 2026-11-30 — built in part: the store opens in WAL mode and create node, with any renumbering it needs, is one transaction; the multi-row rules are not built.
+  - 2026-11-30 — built for the tree operations: delete subtree, move, copy and add summary each run in one rusqlite transaction, and a failure forced partway leaves every row as it was. TOML import and reseed are not built.
 
 ### D-6 Optimistic locking is kept — *Decided*
 - **Alternatives:** keep the hash but stop comparing it; drop the hash.
@@ -140,6 +141,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none measured.
 - **History:**
   - 2026-09-12 — add summary accepts nodes with children and a range of one; expansion stops at a summary.
+  - 2026-11-30 — built in the service: `add_summary` reparents a range of any nodes under the new node, and `expand_to_length` does not descend into a summary other than its start.
 
 ### D-17 Summaries are explicit and keep what they summarize — *Decided*
 - **Alternatives:** summaries that replace their sources; automatic summarization.
@@ -147,6 +149,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - before 2026-07 — built.
+  - 2026-11-30 — built in the service: add summary moves the range under the summary and deletes nothing.
 
 ### Search
 
@@ -157,6 +160,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-09-07 — built over DuckDB `LIKE` and `regexp_matches`, with snippets cut by a JavaScript regular expression.
   - 2026-11-30 — one regular-expression engine for filter and snippet decided; unbuilt.
+  - 2026-11-30 — built: the Rust `regex` crate, case-insensitive, serves the filter and the snippet in all three modes; the filter runs in Rust over the subtree's rows rather than in SQL.
 
 ### Interchange
 
@@ -182,6 +186,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — the code's behaviour confirmed over the earlier spec's wording.
+  - 2026-11-30 — built in the service: `serialize` drops only a root, so a non-root start node's text is included.
 
 ### D-22 Seed docmems are created when absent, with an explicit reseed — *Decided*
 - **Alternatives:** reseed on every start, as the browser version does.
@@ -205,6 +210,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - 2026-11-30 — decided; unbuilt.
   - 2026-11-30 — built for create node; move and copy are not built.
+  - 2026-11-30 — built for move and copy: their placement renumbers in the same transaction, and a move re-reads the node it moves in case the renumbering rewrote it.
 
 ### D-25 An imported node whose id is already taken gets a new id — *Decided*
 - **Alternatives:** fail the import and name the id; give every imported interior node a new id.
@@ -219,6 +225,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** by reading `copyNodeRecursive`: the browser version reads children after inserting the copy, so such a copy does not terminate. Not run.
 - **History:**
   - 2026-11-30 — proposed after the independent check and accepted the same day; unbuilt.
+  - 2026-11-30 — built: `copy_node` reads the whole source subtree before its first insert, so a copy under its own descendant is finite.
 
 ### D-27 TOML import refuses a duplicate id, a readonly value other than 0 or 1, and orders siblings by file position — *Decided*
 - **Alternatives:** the JavaScript reader's behaviour: the last duplicate silently wins, any non-zero readonly value is stored, and a section placed before its parent sorts after its later siblings.
@@ -516,6 +523,9 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-11-30 — decided; unbuilt.
 
 ## Records
+
+### 2026-11-30 — Tree operations ported to the Rust store
+Delete subtree, move, copy, add summary, preorder walk, subtree nodes, serialize, structure, expand to length, search, root of node and the focus registry now exist in the crate, covering R-3, R-8 to R-10 and R-12, R-26 to R-37. Unlike the browser store, which leaves the same-docmem check on move to the agent command, the Rust store refuses a move across docmems itself, as ONTOLOGY states. The atomicity, summary, search, serialize, renumbering and copy decisions carry their own History lines.
 
 ### 2026-11-30 — Old specs retired to browser/docs
 The ontology doc set replaced the old specs, so `SPEC_DOCMEM`, `SPEC_DOCMEM_ATOMICITY`, `SPEC_DOCMEM_SERIALIZATION`, `SPEC_DOCMEM_WIKI`, `SPEC_AGENTS`, `SPEC_DELEGATE`, `SPEC_CHAT`, `TASK_DELEGATION_SPEC`, the architecture log, the framework review and the conversion map moved to `browser/docs/` as the frozen record of the browser version. Nothing there is maintained. ONTOLOGY, CRITERIA and this file are the only design documents at the root, beside the whitepaper. This file takes over the architecture log's role: decisions and history go here and nowhere else. `CLAUDE.md` and the root `README.md` were rewritten to match, `browser/README.md` was added, and open backlog records that told the reader to update a spec or the log now say to update ONTOLOGY and CRITERIA and add an entry here. Code comments under `browser/js` that cite the old specs were left as they are.

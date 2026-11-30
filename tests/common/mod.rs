@@ -1,10 +1,13 @@
-//! Shared setup for the R-n tests: a pinned clock and fresh stores.
+//! Shared setup for the R-n tests: a pinned clock, fresh stores, trees built from a
+//! description, and whole-table snapshots.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use faihelpers::clock::iso_from_millis;
 use faihelpers::{Clock, Context, Node, Placement, Store};
+use rusqlite::types::Value;
 use rusqlite::Connection;
 
 /// 2026-11-30T00:00:00.000Z; each reading of the clock moves it one millisecond on.
@@ -67,4 +70,73 @@ pub fn child_ids(store: &Store, parent_id: &str) -> Vec<String> {
 
 pub fn node_count(raw: &Connection) -> i64 {
     raw.query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0)).expect("count")
+}
+
+/// The ids of a tree built by build_tree, by the text of each node.
+pub struct Tree {
+    pub root: String,
+    ids: HashMap<String, String>,
+}
+
+impl Tree {
+    pub fn id(&self, text: &str) -> String {
+        self.ids.get(text).unwrap_or_else(|| panic!("no node with text {text:?}")).clone()
+    }
+}
+
+/// Creates a docmem from an indented description: one node per line, two spaces of
+/// indent per level below the root, the line's text as the node's text (texts must be
+/// unique). A line may end with ` :: type:name:value` to give the node that context;
+/// otherwise it gets note_context().
+pub fn build_tree(store: &mut Store, root_id: &str, description: &str) -> Tree {
+    docmem(store, root_id);
+    let mut ids = HashMap::new();
+    let mut parents = vec![root_id.to_string()];
+    for line in description.lines().filter(|l| !l.trim().is_empty()) {
+        let indent = line.len() - line.trim_start().len();
+        assert_eq!(indent % 2, 0, "odd indent in {line:?}");
+        parents.truncate(indent / 2 + 1);
+        let (text, context) = match line.trim().split_once(" :: ") {
+            Some((text, context)) => {
+                let parts: Vec<&str> = context.splitn(3, ':').collect();
+                (text, Context::new(parts[0], parts[1], parts[2]))
+            }
+            None => (line.trim(), note_context()),
+        };
+        let parent = parents.last().expect("a parent at this depth").clone();
+        let node = store.create_node(Placement::AppendChild, &parent, text, &context).expect("build node");
+        assert!(ids.insert(text.to_string(), node.id.clone()).is_none(), "duplicate text {text:?}");
+        parents.push(node.id);
+    }
+    Tree { root: root_id.to_string(), ids }
+}
+
+pub fn texts(nodes: &[Node]) -> Vec<String> {
+    nodes.iter().map(|n| n.text.clone()).collect()
+}
+
+/// Every row of the nodes table, every column, by id: equal snapshots mean an unchanged store.
+pub fn snapshot(raw: &Connection) -> Vec<Vec<Value>> {
+    let mut stmt = raw.prepare("SELECT * FROM nodes ORDER BY id").expect("prepare snapshot");
+    let columns = stmt.column_count();
+    let rows = stmt
+        .query_map([], |row| (0..columns).map(|i| row.get::<_, Value>(i)).collect())
+        .expect("query snapshot");
+    rows.collect::<rusqlite::Result<Vec<Vec<Value>>>>().expect("read snapshot")
+}
+
+/// Makes the gap between two adjacent siblings too small to place a node in.
+pub fn squeeze_gap(raw: &Connection, lower_id: &str, upper_id: &str) {
+    let upper = f64::from_bits(1.0f64.to_bits() + 1);
+    raw.execute("UPDATE nodes SET order_value = 1.0 WHERE id = ?1", [lower_id]).unwrap();
+    raw.execute("UPDATE nodes SET order_value = ?1 WHERE id = ?2", rusqlite::params![upper, upper_id]).unwrap();
+}
+
+/// Makes the database refuse, partway through an operation, the row change the condition names.
+pub fn refuse(raw: &Connection, event: &str, condition: &str) {
+    raw.execute_batch(&format!(
+        "CREATE TRIGGER refuse_boom BEFORE {event} ON nodes WHEN {condition} \
+         BEGIN SELECT RAISE(ABORT, 'forced failure'); END;"
+    ))
+    .unwrap();
 }

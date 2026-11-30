@@ -209,7 +209,7 @@ Other keys are carried along untouched.
 - **Sibling order.** Children are read in ascending `order_value`.
 - **Summaries preserve.** Adding a summary deletes nothing: the summarized nodes become the summary's children with their subtrees intact.
 - **Summary stands in.** Expansion never descends into a summary node other than its start node.
-- **Atomic operations.** **[D, unbuilt]** Every store operation either completes or leaves the store as it was.
+- **Atomic operations.** Every store operation either completes or leaves the store as it was.
 - **Explicit creation.** A docmem exists only after an explicit create. Reading a root that does not exist is an error and creates nothing.
 - **Traversal only.** Serializing a docmem is a tree walk; it generates no text.
 - **One chat test.** Whether a docmem is a chat is decided in one place, by its root's context type. **[D, unbuilt]**
@@ -385,7 +385,7 @@ write under optimistic lock
 ```
 require node and target; the two may be in different docmems
 position the copy's top node as in create node, relative to target
-read the whole source subtree first, then insert the copy                           [D, unbuilt]
+read the whole source subtree first, then insert the copy
 copy the subtree: new ids, same text, context, token_count and readonly, timestamps = now
 copied children are ordered ORDER_STEP apart in their source order, the first at ORDER_STEP
 return the new top node
@@ -460,7 +460,7 @@ snippet: window = the first match plus SNIPPET_RADIUS characters each side, clip
                                                     + " […] " + its last 2 * SNIPPET_RADIUS
          prefix "…" when the window starts after the text's start; suffix "…" when it ends before the text's end
 ```
-**[D, unbuilt]** One regular-expression engine serves the filter and the snippet in every mode.
+One regular-expression engine serves the filter and the snippet in every mode.
 
 ### Root of node
 *Serves: G-2.* [D]

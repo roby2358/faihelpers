@@ -10,6 +10,9 @@ pub const CHARS_PER_TOKEN: usize = 4;
 pub const ORDER_STEP: f64 = 1.0;
 pub const ORDER_WEIGHT: f64 = 0.2;
 
+/// The context type of a node that stands in for the subtree beneath it.
+pub const SUMMARY_CONTEXT_TYPE: &str = "summary";
+
 /// The id no node may carry: the command layer's reference to the last placed node.
 pub const RESERVED_ID: &str = "last";
 
@@ -49,6 +52,10 @@ pub struct Node {
 impl Node {
     pub fn context(&self) -> Context {
         Context::new(&self.context_type, &self.context_name, &self.context_value)
+    }
+
+    pub fn is_summary(&self) -> bool {
+        self.context_type == SUMMARY_CONTEXT_TYPE
     }
 
     /// The hash of this node's hashed fields as they stand now.

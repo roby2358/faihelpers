@@ -1,4 +1,5 @@
-//! R-44 Renumber on exhaustion: when a computed order equals a bound, the parent's children are renumbered.
+//! R-44 Renumber on exhaustion: when a computed order equals a bound, the parent's children
+//! are renumbered, for create, move and copy alike.
 
 #[path = "../common/mod.rs"]
 #[allow(dead_code)]
@@ -76,4 +77,28 @@ fn a_failed_insert_leaves_no_renumbering() {
         }
     }
     panic!("no renumbering reached");
+}
+
+#[test]
+fn a_move_into_an_exhausted_gap_renumbers_and_places_the_node() {
+    let (mut store, raw, _) = file_store("r44_move");
+    let tree = build_tree(&mut store, "doc", "anchor\nend\nmover\n");
+    squeeze_gap(&raw, &tree.id("anchor"), &tree.id("end"));
+    // The mover is itself one of the renumbered siblings.
+    let moved = store.move_node(Placement::After, &tree.id("mover"), &tree.id("anchor")).unwrap();
+    assert_eq!(child_ids(&store, "doc"), [tree.id("anchor"), tree.id("mover"), tree.id("end")]);
+    assert_eq!(store.require(&tree.id("anchor")).unwrap().order_value, ORDER_STEP);
+    assert_eq!(store.require(&tree.id("end")).unwrap().order_value, 2.0 * ORDER_STEP);
+    assert_eq!(store.require(&moved.id).unwrap(), moved);
+}
+
+#[test]
+fn a_copy_into_an_exhausted_gap_renumbers_and_places_the_copy() {
+    let (mut store, raw, _) = file_store("r44_copy");
+    let tree = build_tree(&mut store, "doc", "anchor\nend\nsection\n  source\n");
+    squeeze_gap(&raw, &tree.id("anchor"), &tree.id("end"));
+    let copy = store.copy_node(Placement::After, &tree.id("source"), &tree.id("anchor")).unwrap();
+    assert_eq!(child_ids(&store, "doc"), [tree.id("anchor"), copy.id.clone(), tree.id("end"), tree.id("section")]);
+    assert_eq!(store.require(&tree.id("anchor")).unwrap().order_value, ORDER_STEP);
+    assert_eq!(store.require(&tree.id("end")).unwrap().order_value, 2.0 * ORDER_STEP);
 }

@@ -16,6 +16,13 @@ fn reading_a_missing_root_is_an_error() {
 }
 
 #[test]
+fn walking_a_missing_root_is_an_error() {
+    let (store, raw, _) = file_store("r11_walk");
+    assert!(matches!(store.walk("ghost", &|_| true), Err(StoreError::NotFound { .. })));
+    assert_eq!(node_count(&raw), 0);
+}
+
+#[test]
 fn appending_to_a_missing_root_is_an_error() {
     let (mut store, raw, _) = file_store("r11_append");
     let err = store
