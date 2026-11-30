@@ -1,21 +1,3 @@
-Priority:   98
-Status: ToDo
-ID: onto-docmem-u9nc
-Created: 2026-11-30T02:04:08Z
-Updated: 2026-11-30T02:58:15Z
-
-Write the docmem half of the ontology-spec doc set (load the ontology-spec skill), translating from the existing specs using docs/CONVERSION_MAP.md.
-
-Goal: docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md exist and fully cover the docmem core, so the Rust store can be built from them.
-
-Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
-
-Create the three files. ONTOLOGY section 0 Purpose, tagged [D] (the user confirmed it; use the wording and goal order of ruling Q-1 in the map): the project is an agent framework whose working memory is an explicit, inspectable tree (docmem); the end goal is a task loop that grinds unattended while the user steers by adding tasks; it targets small models through OpenRouter. Then cover, from SPEC_DOCMEM, SPEC_DOCMEM_ATOMICITY, SPEC_DOCMEM_SERIALIZATION and the code in browser/js/docmem_tools and browser/js/persist: the Node entity with every field; relations and invariants (ids are global, root has null parent, hash formula parent_id|context_type|context_name|context_value|text|order excluding readonly, readonly nodes refuse updates, no cycles, the id "last" is reserved); rules as short pseudocode for create, update content, update context, optimistic lock, delete subtree, move, copy, add summary, order interpolation, expandToLength, serialize, structure, search, focus; TOML export/import and line/paragraph import; numbers (expansion budget, order weighting, token estimate) by code constant name. Shipped behaviour is [D]. Add as [D, unbuilt]: storage is one SQLite file with a nodes table carrying created_at and updated_at columns; every multi-node operation runs in one transaction; TOML is an interchange format, not the store. Code wins over spec where the map lists a discrepancy. CRITERIA gets one R-row per rule and invariant, all "not yet covered". DECISIONS gets a decision for each architecture-log entry the map assigns to docmem, plus decisions recording: SQLite over DuckDB and key-value stores (ordered children, multi-node transactions, compare-and-swap update, full-text search later); Rust with axum and rusqlite; local single-user; and a first Record listing the spec-versus-code discrepancies. Follow the citation rules: no D-n outside DECISIONS, no section-number references, no history in ONTOLOGY or CRITERIA. Leave the old spec files in place.
-
-Done when: the three files exist; every docmem row of the conversion map has its target written; every ONTOLOGY rule has a CRITERIA R-row; grep finds no "D-" citation and no "formerly"/"originally" in ONTOLOGY.md or CRITERIA.md; the report lists the Q-items for the user.
-
-The user's rulings in docs/CONVERSION_MAP.md (section 6, Rulings) are decided and override the spec and the browser code where they differ. For this half that means: optimistic locking kept; TOML import splits the context on the first two colons and preserves whitespace; imported text is readonly; seeding only when a seed root is absent plus an explicit reseed rule; serialize includes a non-root start node; the context length limit applies to agent commands only; reading a missing root is an error and creation is explicit; one regex engine for search; the wiki spec and the bash parser are left out.
-----
 Priority:   97
 Status: ToDo
 ID: onto-agents-2vew
@@ -469,6 +451,34 @@ Goal: imported source text cannot be edited, as the docmem design states (agents
 Design: both importers pass readonly 1 for every node they create. The root they create stays writable.
 
 Done when: after uploading a text file by lines and another by paragraphs, docmem_update_content on an imported node fails with "Cannot update readonly node", and the Docmem tab shows the nodes as readonly.
+----
+Priority:   40
+Status: ToDo
+ID: toml-block-dzjq
+Created: 2026-11-30T03:07:57Z
+Updated: 2026-11-30T03:07:57Z
+
+Make multi-line content survive TOML import in the browser app when its lines look like TOML syntax.
+
+Goal: any text exported to TOML imports back unchanged. Today parseToml in browser/js/persist/toml.js tests each line for blank, comment (#) and section header ([...]) before it checks whether a triple-quoted content block has just opened, and parseMultilineString ends a block at any line whose trimmed text ends in three double quotes. So content whose first line starts with # loses that line, content whose first line looks like [x] starts a new section, leading blank lines vanish, and content with three double quotes at a line end is cut short. A context value containing a double quote or backslash is exported as a triple-quoted block that the importer cannot read at all.
+
+Design: in parseToml, check state.inMultilineString first, before the blank, comment and section tests. In parseMultilineString, close the block only on a line that is exactly three double quotes, and unescape backslash-triple-quote inside. In serializeSection, write the context with a one-line double-quoted form that escapes backslash and double quote, never the triple-quoted form.
+
+Done when: a round-trip test page case passes for contents "# Title\nbody", "[x]\nbody", "\n\nafter blanks", a content with three double quotes at the end of its first line, and a node whose context value contains a double quote.
+----
+Priority:   40
+Status: ToDo
+ID: copy-loop-dni7
+Created: 2026-11-30T03:07:57Z
+Updated: 2026-11-30T03:07:57Z
+
+Stop docmem_copy_node from running forever when the target is inside the copied subtree, in the browser app.
+
+Goal: copying a node under itself, under one of its descendants, or beside one of its own children finishes and copies the subtree as it stood. Today copyNodeRecursive in browser/js/docmem_tools/docmem.js inserts each copy and then reads the source's children, so a copy placed inside its own source is picked up as a child to copy, without end. (Found by reading the code; not yet reproduced.)
+
+Design: read the whole source subtree (ids, fields, child order) into memory before inserting anything, then insert the copy from that snapshot.
+
+Done when: browser/js/test_command_router.html has a case where docmem_copy_node("append-child", X, X) on a node X with two children returns, X then has three children, and the new child has exactly two children.
 ----
 Priority:   35
 Status: ToDo
