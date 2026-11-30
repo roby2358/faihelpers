@@ -70,7 +70,7 @@ Abort rejects with `AbortedError`. API and command execution errors that escape 
 
 ### Command Routing
 
-The loop delegates every command to the router (`js/command_router.js`) and contains no command implementations. A router result is `{ success, result }` and MAY carry `terminate: 'suspend' | 'finish'` and `summary`.
+The loop delegates every command to the router (`browser/js/command_router.js`) and contains no command implementations. A router result is `{ success, result }` and MAY carry `terminate: 'suspend' | 'finish'` and `summary`.
 
 Within one pytool block, a terminator takes effect after the remaining commands have executed. If a later command in the same block fails, the termination is cancelled: the failure output is suffixed with `(suspend cancelled)` or `(finish cancelled)` and the run continues with the next turn.
 

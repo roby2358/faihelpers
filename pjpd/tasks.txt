@@ -1,10 +1,246 @@
+Priority:   99
+Status: ToDo
+ID: onto-map-yw64
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T02:04:08Z
+
+Write the conversion map for moving this project's specs to the ontology-spec format (load the ontology-spec skill; this is its "map first" slice, no spec edits).
+
+Goal: a reviewable map that shows where every section of the existing specs will live in ONTOLOGY/CRITERIA/DECISIONS, and every place the specs disagree with the code, before any doc is rewritten.
+
+Read every spec (docs/SPEC_DOCMEM.md, SPEC_DOCMEM_ATOMICITY.md, SPEC_DOCMEM_SERIALIZATION.md, SPEC_DOCMEM_WIKI.md, SPEC_AGENTS.md, SPEC_DELEGATE.md, SPEC_CHAT.md, TASK_DELEGATION_SPEC.md, browser/js/pytool/SPEC_PYTOOL_PARSER.md, browser/js/bash/SPEC_COMMAND_PARSER.md), docs/ARCHITECTURE_LOG.md, docs/FRAMEWORK_REVIEW.md, and the code in browser/js. Write docs/CONVERSION_MAP.md with: (1) a table of old spec section -> target (ONTOLOGY entity, relation, rule, number, command/event, or "no home" with where it should go instead); (2) a table of architecture-log entries -> the decision each becomes in DECISIONS; (3) a list of spec-versus-code discrepancies, code wins, each stated as what the spec says and what browser/js does; (4) a list of spec content that describes things never built (for example SPEC_AGENTS contracts, the atomicity spec's transactions, the unused bash parser), to be tagged [D, unbuilt] or left out; (5) open questions for the user with a recommendation each.
+
+Done when: docs/CONVERSION_MAP.md exists, every heading of every listed spec appears in table 1, every dated log entry appears in table 2, and the final report lists the discrepancies and questions for the user to rule on. No other file changes.
+----
+Priority:   98
+Status: ToDo
+ID: onto-docmem-u9nc
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T02:04:08Z
+
+Write the docmem half of the ontology-spec doc set (load the ontology-spec skill), translating from the existing specs using docs/CONVERSION_MAP.md.
+
+Goal: docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md exist and fully cover the docmem core, so the Rust store can be built from them.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+Create the three files. ONTOLOGY section 0 Purpose, tagged [P] for the user to confirm: the project is an agent framework whose working memory is an explicit, inspectable tree (docmem); the end goal is a task loop that grinds unattended while the user steers by adding tasks; it targets small models through OpenRouter. Then cover, from SPEC_DOCMEM, SPEC_DOCMEM_ATOMICITY, SPEC_DOCMEM_SERIALIZATION and the code in browser/js/docmem_tools and browser/js/persist: the Node entity with every field; relations and invariants (ids are global, root has null parent, hash formula parent_id|context_type|context_name|context_value|text|order excluding readonly, readonly nodes refuse updates, no cycles, the id "last" is reserved); rules as short pseudocode for create, update content, update context, optimistic lock, delete subtree, move, copy, add summary, order interpolation, expandToLength, serialize, structure, search, focus; TOML export/import and line/paragraph import; numbers (expansion budget, order weighting, token estimate) by code constant name. Shipped behaviour is [D]. Add as [D, unbuilt]: storage is one SQLite file with a nodes table carrying created_at and updated_at columns; every multi-node operation runs in one transaction; TOML is an interchange format, not the store. Code wins over spec where the map lists a discrepancy. CRITERIA gets one R-row per rule and invariant, all "not yet covered". DECISIONS gets a decision for each architecture-log entry the map assigns to docmem, plus decisions recording: SQLite over DuckDB and key-value stores (ordered children, multi-node transactions, compare-and-swap update, full-text search later); Rust with axum and rusqlite; local single-user; and a first Record listing the spec-versus-code discrepancies. Follow the citation rules: no D-n outside DECISIONS, no section-number references, no history in ONTOLOGY or CRITERIA. Leave the old spec files in place.
+
+Done when: the three files exist; every docmem row of the conversion map has its target written; every ONTOLOGY rule has a CRITERIA R-row; grep finds no "D-" citation and no "formerly"/"originally" in ONTOLOGY.md or CRITERIA.md; the report lists the Q-items for the user.
+----
+Priority:   97
+Status: ToDo
+ID: onto-agents-2vew
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T02:32:46Z
+
+Extend the ontology-spec doc set (docs/ONTOLOGY.md, docs/CRITERIA.md, docs/DECISIONS.md; load the ontology-spec skill) with the agent, chat, task-harness and interface half, translating from the existing specs using docs/CONVERSION_MAP.md.
+
+Goal: the doc set covers everything the service does, including its WebSocket interface, so the rest of the Rust port can be built from it.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+Add, from SPEC_DELEGATE, SPEC_CHAT, TASK_DELEGATION_SPEC, SPEC_PYTOOL_PARSER and the code in browser/js (agent_loop.js, docmem_chat.js, task_harness.js, command_router.js, OpenRouterAPI.js, system_tools, pytool, system_prompts): entities for chat docmem, message node, task docmem, task node and its state block keys (including tokens_in and tokens_out), summary node, lens, read-set, harness run and outcome; rules as pseudocode for message-list construction and ordering, pytool block extraction (including unterminated blocks), command routing and the "last" reference, the agent-loop turn cycle, nudges, suspend and finish, task selection, the termination table (including the uncharged outcomes: abort, service failure, token budget), retry with backoff and the service/request blame classes, token ledger and session budget, stale-running reset, created docmems joining the read-set. Numbers by code constant name (retry limit, max depth, nudge limit, max tokens, temperature, retry delays, request timeout). All of that is shipped behaviour, [D].
+
+Add as [D, unbuilt] the service interface (ONTOLOGY commands and events section): the binary serves web/ as static files over HTTP and everything else over one WebSocket. Client messages are {id, cmd, args}; each gets exactly one reply {id, ok, result} or {id, ok:false, error}; the server also pushes events {event, ...} with no id. Define a command for every UI action in browser/js (list roots, read tree/expand/serialize/structure/search, every node edit, TOML import and export as text, line and paragraph import, chat start/send/continue, harness start with model and token budget, stop, add task, task edits, status) and events for harness log line, harness state change, node changed (root id and node id), chat turn recorded, and API retry wait. Model calls are not streamed. Process rules: listens on localhost only; configuration comes from environment variables, loaded from a .env file in the working directory when one exists: FAIHELPERS_DB (database path), FAIHELPERS_PORT (port) and OPENROUTER_API_KEY; the first two are required and the process exits with a clear message when either is missing; there are no command-line flags; the OpenRouter key never reaches the client; one harness run at a time across all task docmems; a run continues with no client connected; after a restart nothing runs until Start, and Start resets stale running tasks; there is no autosave because the database is durable. Add a how-it-is-abused table (for example a second Start while running, edits to the running task node, a command naming a missing node) with the prevention for each. CRITERIA: one R-row per rule and per command, "not yet covered"; U-rows for the five tabs (Chat, Tasks, View, Docmem, Persist). DECISIONS: a decision for each remaining architecture-log entry, plus decisions for everything-on-WebSocket (alternative: events on WebSocket with actions on HTTP), one run at a time with manual resume, and parity-plus-transactions-and-timestamps for the port.
+
+Done when: every remaining row of the conversion map has its target written; every command and event has a row in the interface tables and an R-row; the grep checks (no D- citations, no history words in ONTOLOGY.md or CRITERIA.md) pass; the report lists Q-items for the user.
+----
+Priority:   96
+Status: ToDo
+ID: spec-freeze-fa5j
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T02:04:08Z
+
+Retire the old specs now that docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md replace them.
+
+Goal: one authoritative doc set at the root; the old specs survive only as the frozen record of the browser version.
+
+Move with git mv into browser/docs/: docs/SPEC_DOCMEM.md, SPEC_DOCMEM_ATOMICITY.md, SPEC_DOCMEM_SERIALIZATION.md, SPEC_DOCMEM_WIKI.md, SPEC_AGENTS.md, SPEC_DELEGATE.md, SPEC_CHAT.md, TASK_DELEGATION_SPEC.md, ARCHITECTURE_LOG.md, FRAMEWORK_REVIEW.md and CONVERSION_MAP.md. Leave docs/WHITEPAPER_NARRATIVE_COHERENCE_ENGINE.md where it is. Add browser/README.md saying the directory is the frozen browser implementation, how to serve it, and that its specs in browser/docs describe it and are no longer maintained. Rewrite CLAUDE.md: the Specifications section names the ontology doc set as authoritative, states that decisions and history go only in DECISIONS.md (replacing the architecture-log rule), and that browser/ is frozen; keep the browser architecture notes under a clearly marked legacy heading. Update the root README to match. Sweep back-references: in every open record in pjpd/tasks.txt and pjpd/ideas.txt, replace instructions to update a SPEC file or append to ARCHITECTURE_LOG with instructions to update ONTOLOGY/CRITERIA and add a DECISIONS entry; leave done and verified records alone. Add a DECISIONS Record for the retirement. Do not change browser/js code comments that cite the old specs.
+
+Done when: docs/ holds only ONTOLOGY.md, CRITERIA.md, DECISIONS.md and the whitepaper; grep for "SPEC_" and "ARCHITECTURE_LOG" over CLAUDE.md, README.md, pjpd/tasks.txt and pjpd/ideas.txt finds only references to browser/docs as legacy; just up still serves the browser app.
+----
+Priority:   95
+Status: ToDo
+ID: rs-store-4phs
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T02:04:08Z
+
+Create the Rust crate and the docmem node store.
+
+Goal: a tested SQLite-backed store for docmem nodes that the rest of the service builds on.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
+
+Build: Cargo.toml at the repository root (package name faihelpers; dependencies rusqlite with the bundled feature, sha2, rand, thiserror, serde); add target/ to .gitignore. src/lib.rs plus a store module that opens a database file (or in-memory for tests), creates the nodes table (id primary key, parent_id, text, order_value, token_count, context_type, context_name, context_value, readonly, hash, created_at, updated_at) with an index on (parent_id, order_value), and implements the single-node rules from ONTOLOGY: node ids (random, "last" refused), hash formula, token estimate, create root, append child, insert before/after with order interpolation, find and require, children sorted by order, all roots, update content and update context with optimistic locking (UPDATE ... WHERE id = ? AND hash = ? RETURNING id; a lost race is an OptimisticLock error), readonly refusal. No default parameter values and no optional parameters; errors are a typed enum, never panics. A justfile recipe cc-test runs cargo test.
+
+Done when: cargo test passes; each rule built here has tests in tests/R-n/main.rs for its CRITERIA row; the coverage test exists (it parses docs/CRITERIA.md and checks the tests/R-n directories and the four Instrument forms) and passes; the covered rows read "automated".
+----
+Priority:   94
+Status: ToDo
+ID: rs-treeops-fzvd
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T02:04:08Z
+
+Add the multi-node docmem operations to the Rust store.
+
+Goal: every tree operation the browser Docmem class offers exists in the Rust store, each atomic.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
+
+Port from browser/js/docmem_tools/docmem.js, following the ONTOLOGY rules: delete subtree, move node (append-child, before, after) with cycle and same-root checks, copy node, add summary over a sibling range (reparents the range under the new summary node; accepts non-leaf nodes), preorder walk with a descend predicate, getNodes, serialize, structure, expandToLength (reverse breadth-first priority, no orphaned nodes, returns nodes and total count), literal/wildcard/regex search, root-of-node with cycle detection, and the per-root focus registry as in-memory state beside the store. Every operation that writes more than one row runs inside one rusqlite transaction and leaves no partial state on error. Add a test helper that builds a small tree from a literal description, in a shared helpers module.
+
+Done when: cargo test passes; each rule built here has tests in its tests/R-n/main.rs, including one test per multi-node operation that forces a failure midway and asserts the tree is unchanged; the covered CRITERIA rows read "automated".
+----
+Priority:   93
+Status: ToDo
+ID: rs-commands-w84u
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T02:04:08Z
+
+Port the pytool parser and the command layer to Rust.
+
+Goal: a model response string goes in, executed docmem and system commands with their exact result strings come out.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
+
+Build: a pytool module using the peg crate that implements the grammar in browser/js/pytool/pytool.pegjs (function calls with string-literal arguments only, the same string forms and escapes, the same error cases); extraction of fenced pytool blocks from a response, where an unterminated block runs to the end of the text and a parse error is reported per block; a command module porting browser/js/docmem_tools/docmem_commands.js, browser/js/system_tools/system_commands.js and browser/js/command_router.js: every docmem_* command, hello_world, suspend and finish, the task router (suspend/finish terminate) and the chat router (they return the no-op error), arity checks, the reserved "last" reference scoped to one response, and result and error strings identical to the JavaScript ones. Port the three prompt texts (pytool, system, docmem) verbatim as constants. Port every case from browser/js/pytool/test_pytool_parser.html and browser/js/test_command_router.html as Rust tests.
+
+Done when: cargo test passes; the ported cases live under the tests/R-n directories of the rules they check; every command name in the browser KNOWN_COMMANDS set is dispatched by the Rust router (asserted by a test); the covered CRITERIA rows read "automated".
+----
+Priority:   92
+Status: ToDo
+ID: rs-toml-seed-nkig
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T02:04:08Z
+
+Port TOML interchange, text import and seeding to Rust.
+
+Goal: existing TOML dumps and templates load into the database, a docmem exports to the same format, and a fresh database gets its prompt docmems.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
+
+Build a persist module porting browser/js/persist/toml.js (the project's own TOML dialect: one section per node with parent-node-id, context as type:name:value, content with triple-quoted multi-line strings and its escaping, readonly; do not use a general TOML crate unless it reproduces this format byte for byte), with export of one docmem to text, import of one docmem from text replacing an existing root of the same id inside one transaction, and import of a multi-root dump (sections for several roots in one text). Port line and paragraph import (browser/js/persist/line.js, paragraph.js) producing readonly nodes. Port seeding from browser/js/system_prompts (seed.js and the prompt docmems): on opening a database, each seed docmem is created if its root is absent and left alone if present.
+
+Done when: cargo test passes; a round-trip test exports and re-imports a tree containing quotes, backslashes, triple quotes and blank lines and compares every field; toml/house-style.toml imports and re-exports to identical text; seeding twice leaves the node count unchanged; the covered CRITERIA rows read "automated".
+----
+Priority:   91
+Status: ToDo
+ID: rs-agentloop-98sn
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T02:04:08Z
+
+Port the OpenRouter client, the message-list builder and the agent loop to Rust.
+
+Goal: one agent run (model calls, command execution, termination) works headless against the Rust store.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
+
+Build: a model-client trait with one method taking the message list and returning content plus usage (prompt and completion tokens), so tests use a scripted client; an OpenRouter implementation with reqwest porting browser/js/OpenRouterAPI.js: request body, 300 second timeout, the empty-stop retry on another provider, response validation, the blame and retryable classification by status, retry on the fixed delay schedule with a callback before each wait, cancellation during a wait, usage extraction (zero with a warning when absent). The API key is read from OPENROUTER_API_KEY by the caller and passed in. A chat module porting browser/js/docmem_chat.js: chat session creation, appending user and assistant messages, the message list in the specified order (root prompt, lens, prompts, roster, docmem expansions sorted by last-updated, chat messages; summary nodes as tool-call pairs), read-set and focus handling, cache_control markers. An agent-loop module porting browser/js/agent_loop.js: all options required, the turn cycle, nudges, token limit ending the run as budget, cancellation through a token checked before each model call and command, suspend/finish taking effect after the block with cancellation on a later failure, and the result carrying reason, summary, workDone and usage.
+
+Done when: cargo test passes using the scripted client only (no network in tests); the agent-loop and retry cases from browser/js/test_task_harness.html are ported; the message list for a fixed small database matches an expected JSON fixture; the covered CRITERIA rows read "automated".
+----
+Priority:   90
+Status: ToDo
+ID: rs-harness-dj53
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T02:04:08Z
+
+Port the task harness to Rust.
+
+Goal: the harness selects and runs tasks from a task docmem headless, with the same state-block ledger and termination behaviour as the browser version.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
+
+Port browser/js/task_harness.js: state block parse/format/write (lenient parse, unknown keys preserved, instruction untouched), task selection in preorder skipping summaries with the queued and waiting eligibility rules, chat resolution and reuse, read-set from the task up to the root, created docmems joining the live read-set and the task root's read key, the task message text verbatim, counters including tokens_in and tokens_out, the termination table with the charged outcomes and the uncharged ones (abort, service failure, token budget) where service failure and budget stop the harness, folding under a summary node, stale-running reset at start, the session token budget, start and stop with cancellation, and callbacks for log lines and tree changes. The harness is a struct with no I/O beyond the store and the model-client trait; it runs as one async task and exposes its state (started or stopped, current task, tokens spent, budget). Only one harness may be started at a time in the process: a second start is refused while one is running.
+
+Done when: cargo test passes; every applyTermination, state-block and outcome case from browser/js/test_task_harness.html is ported; an integration test runs a three-task docmem to completion with a scripted model client and asserts the folded tree; tests cover service failure leaving the task queued with failures unchanged, budget stop, and refusal of a second start; the covered CRITERIA rows read "automated".
+----
+Priority:   89
+Status: ToDo
+ID: rs-ws-server-ca5j
+Created: 2026-11-30T02:04:09Z
+Updated: 2026-11-30T02:32:46Z
+
+Build the service binary: static file serving and the WebSocket command protocol.
+
+Goal: one process that exposes every operation over a WebSocket and keeps a harness run going with no client connected.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
+
+Build src/main.rs with axum and tokio: configuration from environment variables, loaded from a .env file in the working directory with the dotenvy crate when one exists: FAIHELPERS_DB (database path) and FAIHELPERS_PORT (port) are both required, with no defaults in code and no command-line flags, and the process exits with a message naming the missing variable; OPENROUTER_API_KEY is read the same way, and harness and chat starts are refused with a clear error when it is unset. Commit a .env.example with FAIHELPERS_DB=faihelpers.db, FAIHELPERS_PORT=8137 and an empty OPENROUTER_API_KEY; .env itself is already ignored by git and must not be committed; add *.db to .gitignore. Bind to 127.0.0.1 only. Serve the web/ directory as static files at /. Serve a WebSocket at /ws implementing the interface in ONTOLOGY exactly: each client message {id, cmd, args} gets one reply {id, ok, result} or {id, ok:false, error}; events {event, ...} are broadcast to every connected client. Implement every command in the ONTOLOGY command table by calling the store, persist, chat and harness modules; unknown commands and malformed messages get an error reply and never close the socket. All database access goes through one connection owned by a single writer (a dedicated thread or a mutex), never blocking the async runtime. The harness and chat runs are tokio tasks owned by the server state, not by a connection, so closing the page does not stop a run. Add justfile recipes serve (run the service) and cc-test.
+
+Done when: cargo test passes, including an integration test that starts the server on an ephemeral port, connects a WebSocket client, exercises one command of each group (roots, node edit, TOML import/export, harness start/stop with a scripted model client injected for the test, add task), checks reply shapes and that a node edit produces a node-changed event on a second connected client, and checks that a harness run finishes after the client that started it disconnects; the covered CRITERIA rows read "automated".
+----
+Priority:   88
+Status: ToDo
+ID: ui-run-tabs-h4rh
+Created: 2026-11-30T02:04:09Z
+Updated: 2026-11-30T02:04:09Z
+
+Build the web UI shell and the Chat and Tasks tabs against the WebSocket service.
+
+Goal: the user can start a chat, run the task harness, add tasks during a run and watch progress from a browser, with all logic on the server.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+Build in web/ (plain HTML, CSS and ES modules, no build step, no framework): copy the look from browser/index.html and browser/css/index.css. A small client module owns the WebSocket: it sends {id, cmd, args}, resolves a promise per reply, dispatches events to subscribers, and reconnects with backoff, refetching visible state after a reconnect. The Chat tab ports browser/js/chat.js: model dropdown (same list), start, send, continue, the transcript, the status line and retry notices; there is no API key field because the key lives on the server. The Tasks tab ports browser/js/tasks_panel.js: task docmem select and create, Start with the selected model and the token budget field, Stop, the tree with state blocks, summary expand, add task (allowed during a run), edit/move/requeue/delete (refused while started, as today), the status line with tokens spent, and the log fed by events. The tree redraws on node-changed events for the shown root. The UI holds no docmem logic: every action is one command from the ONTOLOGY command table. Commit a browser check script (Playwright, run by a justfile recipe cc-ui-check) that starts the service with a scripted model client, creates a task docmem, adds two tasks, starts the harness, and asserts both fold as done and the log shows them; if the environment cannot launch a browser, the recipe says so and the report states the check was not run.
+
+Done when: the U-rows in docs/CRITERIA.md for the Chat and Tasks tabs are marked "manual" with what a human checks or "automated" where the committed script covers them; the script is committed; opening http://localhost:8137 against a fresh database shows both tabs working with no console errors (state in the report whether this was verified in a real browser).
+----
+Priority:   87
+Status: ToDo
+ID: ui-data-tabs-272k
+Created: 2026-11-30T02:04:09Z
+Updated: 2026-11-30T02:04:09Z
+
+Build the View, Docmem and Persist tabs of the web UI against the WebSocket service.
+
+Goal: full parity with the five tabs of the browser version.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+Add to web/, using the existing WebSocket client module and tab shell there: the View tab (root list, expand to a token count, serialized view), the Docmem tab (tree with expand/collapse, find by id, create root, append/insert, update content and context, delete, move, copy, add summary, every operation form the browser version has), and the Persist tab (export the selected docmem to a .toml download, load a .toml file by reading it in the page and sending its text, dump all to one file, upload text file by lines, upload text file by paragraphs, remove a docmem). There is no Restore autosave control. Port from browser/js/index.js; keep the same element layout and CSS classes so browser/css/index.css rules carry over. Trees redraw on node-changed events for the shown root. Extend the committed browser check script with: import toml/house-style.toml, see its nodes in the View tab, edit a node in the Docmem tab, export it and find the edit in the downloaded text.
+
+Done when: every control present in browser/index.html has a working counterpart in web/ or is listed in the report as deliberately dropped (the API key field and Restore autosave are the two expected ones); the U-rows for these three tabs are marked as in the Chat and Tasks tabs; no console errors on any tab against a fresh database (state whether verified in a real browser).
+----
+Priority:   86
+Status: ToDo
+ID: svc-cutover-68hg
+Created: 2026-11-30T02:04:09Z
+Updated: 2026-11-30T02:32:46Z
+
+Make the Rust service the documented way to run the project and re-point the backlog at it.
+
+Goal: a newcomer reading README and CLAUDE.md runs the service, and no open task still tells an agent to edit the frozen browser code.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+Rewrite README.md and CLAUDE.md for the service: how to build and run (cargo, the justfile recipes, copying .env.example to .env and setting FAIHELPERS_DB, FAIHELPERS_PORT and OPENROUTER_API_KEY), the module layout of src/ and web/, the test layout (tests/R-n and the coverage test), the SQLite patterns that replace the DuckDB WASM section, and updated pitfalls (the no-persistence pitfall goes away). Keep one short section pointing at browser/ as the frozen earlier implementation with just recipes browser-up and browser-down that serve it; the plain up and down recipes run and stop the service. Go through every open record in pjpd/tasks.txt and pjpd/ideas.txt: rewrite each so its file paths and steps target the Rust service and web/ instead of browser/js, keeping its goal and priority; mark as done with a note in the report any that the port already delivered (for example persistence across reloads, a database management view if present); list in the report any whose design no longer makes sense for the user to rule on, without deleting them. Add a DECISIONS Record for the cutover. Run a teleology pass over ONTOLOGY (does each rule still serve its stated goal after the port) and report findings without changing design.
+
+Done when: following README from a clean checkout builds, starts the service and loads the UI; grep for "browser/js" over pjpd/tasks.txt and pjpd/ideas.txt finds nothing in open records; cargo test and the coverage test pass; the report lists rewritten, closed and questionable backlog records.
+----
 Priority:   85
 Status: ToDo
 ID: import-tmpl-9enm
 Created: 2026-09-14T00:16:22Z
 Updated: 2026-09-14T00:16:22Z
 
-Add an "Import template" button to the Tasks tab (js/tasks_panel.js). Clicking it opens a file picker for a .toml file, parses it with the existing TOML import in js/persist/toml.js, and creates a new task docmem from it (the file's root node becomes the task docmem root). After import, the new task docmem should be selected in the Tasks tab so the harness can be run on it immediately. Reuse the Persist tab's load path rather than duplicating parsing. Update docs/TASK_DELEGATION_SPEC.md to describe the button.
+Add an "Import template" button to the Tasks tab (browser/js/tasks_panel.js). Clicking it opens a file picker for a .toml file, parses it with the existing TOML import in browser/js/persist/toml.js, and creates a new task docmem from it (the file's root node becomes the task docmem root). After import, the new task docmem should be selected in the Tasks tab so the harness can be run on it immediately. Reuse the Persist tab's load path rather than duplicating parsing. Update docs/TASK_DELEGATION_SPEC.md to describe the button.
 ----
 Priority:   80
 Status: ToDo
@@ -18,7 +254,7 @@ docmem_update_content("9yu7wxh6") <<<
 Marge slammed a stack of fins on the counter. "Rob didn't show," she said.
 ```
 Rationale: long prose in Python string literals is where parse errors and dropped arguments happen (a paragraph ending in a dialogue quote before """ broke a ten-call batch in a DeepSeek v4 Pro run); the fence itself never fails, and the agent loop already runs every fence in a response, so batching is preserved with one call per fence. Benefits: a parse error discards one call instead of the whole batch, and each fence maps to exactly one result line.
-Work: edit js/pytool/pytool.pegjs (remove the statement list, add the heredoc tail rule, make a second command in a fence fail with the message "one command per fence"), regenerate js/pytool/pytool_parser.js with peggy, update js/pytool/SPEC_PYTOOL_PARSER.md, update js/pytool/test_pytool_parser.html with cases for heredoc, quote-terminated content, and the two-commands error, reword js/docmem_tools/docmem_prompt.js and js/system_tools prompts so "share a block" becomes "in the same response" and show one heredoc example near the top, and append an entry to docs/ARCHITECTURE_LOG.md.
+Work: edit browser/js/pytool/pytool.pegjs (remove the statement list, add the heredoc tail rule, make a second command in a fence fail with the message "one command per fence"), regenerate browser/js/pytool/pytool_parser.js with peggy, update browser/js/pytool/SPEC_PYTOOL_PARSER.md, update browser/js/pytool/test_pytool_parser.html with cases for heredoc, quote-terminated content, and the two-commands error, reword browser/js/docmem_tools/docmem_prompt.js and browser/js/system_tools prompts so "share a block" becomes "in the same response" and show one heredoc example near the top, and append an entry to docs/ARCHITECTURE_LOG.md.
 ----
 Priority:   75
 Status: ToDo
@@ -36,11 +272,11 @@ Updated: 2026-09-14T06:07:05Z
 
 Move a task node's status out of the {key=value} state block in its text and into the node's context_value, the way summary nodes already carry done or failed in context_value. Task nodes become context_type "task", context_name = lens, context_value = one of queued, running, waiting, done, failed. The state block keeps only the run ledger: attempts, failures, chat, read, model, retry_limit, updated.
 
-Code (js/task_harness.js): selectNext/isEligible read node.contextValue, not the parsed block; an empty or unknown context_value on a task node is an error (fail fast, no fallback to queued). Remove the queued fallback from parseStateBlock, which returns an empty state when no block is present. resetStaleRunning, runTask, applyTermination and terminate write status via docmem.updateContext(nodeId, node.contextType, node.contextName, status) and the ledger via the existing writeState; termination makes two calls, no combined Docmem update is added. The task message tells workers to create child tasks with docmem_create_node("append-child", <id>, "task", "", "queued", <instruction>) and drops the "text starting with {status=queued}" wording.
+Code (browser/js/task_harness.js): selectNext/isEligible read node.contextValue, not the parsed block; an empty or unknown context_value on a task node is an error (fail fast, no fallback to queued). Remove the queued fallback from parseStateBlock, which returns an empty state when no block is present. resetStaleRunning, runTask, applyTermination and terminate write status via docmem.updateContext(nodeId, node.contextType, node.contextName, status) and the ledger via the existing writeState; termination makes two calls, no combined Docmem update is added. The task message tells workers to create child tasks with docmem_create_node("append-child", <id>, "task", "", "queued", <instruction>) and drops the "text starting with {status=queued}" wording.
 
-Panel (js/tasks_panel.js): addTask appends with context_value "queued" and plain instruction text; setStatus uses updateContext; renderRow shows the status from context_value beside the ledger block.
+Panel (browser/js/tasks_panel.js): addTask appends with context_value "queued" and plain instruction text; setStatus uses updateContext; renderRow shows the status from context_value beside the ledger block.
 
-Spec: update docs/TASK_DELEGATION_SPEC.md (state block, task node shape, selection, termination, worker child-task instructions) to the new layout and append a docs/ARCHITECTURE_LOG.md entry. Existing dumps in toml/ keep their old blocks; they are read-only fixtures and need no migration. Verify in js/test_task_harness.html: selection ignores a stale status key in the block, an empty context_value throws, and finish/fail set both context_value and the summary.
+Spec: update docs/TASK_DELEGATION_SPEC.md (state block, task node shape, selection, termination, worker child-task instructions) to the new layout and append a docs/ARCHITECTURE_LOG.md entry. Existing dumps in toml/ keep their old blocks; they are read-only fixtures and need no migration. Verify in browser/js/test_task_harness.html: selection ignores a stale status key in the block, an empty context_value throws, and finish/fail set both context_value and the summary.
 ----
 Priority:   65
 Status: ToDo
@@ -56,7 +292,7 @@ ID: model-record-fmjt
 Created: 2026-09-14T00:27:49Z
 Updated: 2026-09-14T00:27:49Z
 
-TOML dumps do not record which model ran a chat, so dump reviews cannot attribute behavior to a model. Record the OpenRouter model id on each chat session docmem when the chat is created or when the first request is sent (e.g. in the chat root's context value alongside the date, or as a state key on the task harness chat root). Cover both chat-panel chats and task-harness chats (js/chat.js, js/task_harness.js). Update docs/SPEC_CHAT.md to describe the field.
+TOML dumps do not record which model ran a chat, so dump reviews cannot attribute behavior to a model. Record the OpenRouter model id on each chat session docmem when the chat is created or when the first request is sent (e.g. in the chat root's context value alongside the date, or as a state key on the task harness chat root). Cover both chat-panel chats and task-harness chats (browser/js/chat.js, browser/js/task_harness.js). Update docs/SPEC_CHAT.md to describe the field.
 ----
 Priority:   55
 Status: ToDo
@@ -64,7 +300,7 @@ ID: docmem-tests-6h9i
 Created: 2026-07-03T02:05:54Z
 Updated: 2026-07-03T02:05:54Z
 
-Create a browser test page for docmem core invariants, like the existing parser test pages (js/bash/test_command_parser.html). Cover: hash formula includes exactly parent_id|context_type|context_name|context_value|text|order (not readonly); order interpolation stays monotonic under repeated insertion; optimistic locking raises OptimisticLockError on concurrent modification; expandToLength never orphans a node (every included node's parent is included) and totalCount is accurate; focus registry set/clear/fallback-on-deleted-node behavior. These invariants currently have no automated coverage and regress silently.
+Create a browser test page for docmem core invariants, like the existing parser test pages (browser/js/bash/test_command_parser.html). Cover: hash formula includes exactly parent_id|context_type|context_name|context_value|text|order (not readonly); order interpolation stays monotonic under repeated insertion; optimistic locking raises OptimisticLockError on concurrent modification; expandToLength never orphans a node (every included node's parent is included) and totalCount is accurate; focus registry set/clear/fallback-on-deleted-node behavior. These invariants currently have no automated coverage and regress silently.
 ----
 Priority:   55
 Status: ToDo
@@ -72,7 +308,7 @@ ID: lenses-xk5d
 Created: 2026-09-07T00:33:59Z
 Updated: 2026-09-07T00:33:59Z
 
-Add editing-lens seed docmems for fiction passes (continuity, pacing, dialogue, prose rhythm, POV discipline, and a drafting lens), each a readonly system-prompt docmem in js/system_prompts. Add a fiction seed with arcs, characters, timeline, and scenes per docs/WHITEPAPER_NARRATIVE_COHERENCE_ENGINE.md. A task names its lens and the runner includes only that lens plus the root prompt.
+Add editing-lens seed docmems for fiction passes (continuity, pacing, dialogue, prose rhythm, POV discipline, and a drafting lens), each a readonly system-prompt docmem in browser/js/system_prompts. Add a fiction seed with arcs, characters, timeline, and scenes per docs/WHITEPAPER_NARRATIVE_COHERENCE_ENGINE.md. A task names its lens and the runner includes only that lens plus the root prompt.
 ----
 Priority:   50
 Status: ToDo
@@ -96,7 +332,7 @@ ID: reasoning-v6tx
 Created: 2026-09-12T23:36:27Z
 Updated: 2026-09-12T23:36:27Z
 
-Make reasoning a checkbox on the Chat page. Currently `REASONING` is a constant in js/agent_loop.js (true), sent as OpenRouter's `reasoning.enabled` in OpenRouterAPI.buildRequestBody and shown in the chat status line. Add an "Include reasoning" checkbox next to the model dropdown in index.html, read it in chat.js / tasks_panel.js when constructing the AgentLoop, and pass it through explicitly (no default parameter) so both the Chat tab and the task harness honor it. Fable requires reasoning on; small models run cheaper with it off.
+Make reasoning a checkbox on the Chat page. Currently `REASONING` is a constant in browser/js/agent_loop.js (true), sent as OpenRouter's `reasoning.enabled` in OpenRouterAPI.buildRequestBody and shown in the chat status line. Add an "Include reasoning" checkbox next to the model dropdown in index.html, read it in chat.js / tasks_panel.js when constructing the AgentLoop, and pass it through explicitly (no default parameter) so both the Chat tab and the task harness honor it. Fable requires reasoning on; small models run cheaper with it off.
 ----
 Priority:   50
 Status: ToDo
@@ -104,7 +340,7 @@ ID: narrow-guard-cf7v
 Created: 2026-09-14T05:57:32Z
 Updated: 2026-09-14T05:57:32Z
 
-In js/tasks_panel.js, guardStopped() refuses every hand edit (edit, requeue, move, delete) on every task node while the harness is started. The hazard it exists to prevent is narrower: hand edits to the node the harness is currently writing (harness.current), and deleting that node or one of its ancestors, which makes the harness's terminal writeState throw and stops the whole loop. Under the node-ownership write model in docs/TASK_DELEGATION_SPEC.md (Who writes when), editing a queued sibling, requeuing a failed task, or reordering what runs next are safe during a run and are the sideways steering the continuous-loop goal wants. Replace the state-keyed guard with a node-keyed one: refuse edit/requeue/move on the running node, refuse delete on the running node and its ancestors, allow everything else while started. Keep the docmem-switch refusal keyed on harness state. Update the Start and Stop section of TASK_DELEGATION_SPEC (currently "every other hand edit MUST be refused while started") to the new rule, and append an ARCHITECTURE_LOG entry. Verify with the harness running that moving a queued sibling changes which task runs next without an OptimisticLockError.
+In browser/js/tasks_panel.js, guardStopped() refuses every hand edit (edit, requeue, move, delete) on every task node while the harness is started. The hazard it exists to prevent is narrower: hand edits to the node the harness is currently writing (harness.current), and deleting that node or one of its ancestors, which makes the harness's terminal writeState throw and stops the whole loop. Under the node-ownership write model in docs/TASK_DELEGATION_SPEC.md (Who writes when), editing a queued sibling, requeuing a failed task, or reordering what runs next are safe during a run and are the sideways steering the continuous-loop goal wants. Replace the state-keyed guard with a node-keyed one: refuse edit/requeue/move on the running node, refuse delete on the running node and its ancestors, allow everything else while started. Keep the docmem-switch refusal keyed on harness state. Update the Start and Stop section of TASK_DELEGATION_SPEC (currently "every other hand edit MUST be refused while started") to the new rule, and append an ARCHITECTURE_LOG entry. Verify with the harness running that moving a queued sibling changes which task runs next without an OptimisticLockError.
 ----
 Priority:   45
 Status: ToDo
@@ -126,7 +362,7 @@ ID: node-updated-fv7r
 Created: 2026-09-12T07:01:11Z
 Updated: 2026-09-12T07:01:11Z
 
-Add an updated_at timestamp column to the docmem node definition (DuckDB schema, Node class in js/docmem_tools/docmem_types.js, TOML round-trip in js/persist/toml.js). Set it on every create and update. Keep it out of the hash formula. Once present, the task harness should use it instead of the `updated` key it currently writes in task state blocks, and TASK_DELEGATION_SPEC.md should drop that key.
+Add an updated_at timestamp column to the docmem node definition (DuckDB schema, Node class in browser/js/docmem_tools/docmem_types.js, TOML round-trip in browser/js/persist/toml.js). Set it on every create and update. Keep it out of the hash formula. Once present, the task harness should use it instead of the `updated` key it currently writes in task state blocks, and TASK_DELEGATION_SPEC.md should drop that key.
 ----
 Priority:   45
 Status: ToDo
@@ -134,7 +370,7 @@ ID: cmd-registry-9tp8
 Created: 2026-09-14T08:16:38Z
 Updated: 2026-09-14T08:16:38Z
 
-Collapse the per-command facts scattered across js/command_router.js and js/docmem_tools/docmem_commands.js into one command registry. Today adding a docmem command means editing four places: the KNOWN_DOCMEM_COMMANDS set, the STATIC_DOCMEM_COMMANDS set (commands that run without an active docmem), the NODE_ID_ARGS table (which argument positions hold node ids, used to resolve the reserved "last" reference), and the switch in executeDocmemCommand that checks arity and calls the handler. The "places a node" fact is implied only by whether a handler's result carries placedId. Replace these with a single table keyed by command name whose entry holds: the usage string and minimum arity, whether it needs an active docmem, the node-id argument positions, whether it places a node (sets "last"), and the handler function. Derive KNOWN_DOCMEM_COMMANDS, the static set, and the last-resolution positions from the table, and drive dispatch from it so the switch goes away. Keep result wording and error messages unchanged so js/test_command_router.html and the prompt examples still hold; extend that test page with a check that every entry in KNOWN_DOCMEM_COMMANDS has a registry entry. Append a docs/ARCHITECTURE_LOG.md entry; no spec change since behavior is unchanged.
+Collapse the per-command facts scattered across browser/js/command_router.js and browser/js/docmem_tools/docmem_commands.js into one command registry. Today adding a docmem command means editing four places: the KNOWN_DOCMEM_COMMANDS set, the STATIC_DOCMEM_COMMANDS set (commands that run without an active docmem), the NODE_ID_ARGS table (which argument positions hold node ids, used to resolve the reserved "last" reference), and the switch in executeDocmemCommand that checks arity and calls the handler. The "places a node" fact is implied only by whether a handler's result carries placedId. Replace these with a single table keyed by command name whose entry holds: the usage string and minimum arity, whether it needs an active docmem, the node-id argument positions, whether it places a node (sets "last"), and the handler function. Derive KNOWN_DOCMEM_COMMANDS, the static set, and the last-resolution positions from the table, and drive dispatch from it so the switch goes away. Keep result wording and error messages unchanged so browser/js/test_command_router.html and the prompt examples still hold; extend that test page with a check that every entry in KNOWN_DOCMEM_COMMANDS has a registry entry. Append a docs/ARCHITECTURE_LOG.md entry; no spec change since behavior is unchanged.
 ----
 Priority:   45
 Status: ToDo
@@ -142,9 +378,9 @@ ID: focus-home-g5h7
 Created: 2026-09-14T08:43:19Z
 Updated: 2026-09-14T08:43:19Z
 
-Move the focus registry out of the docmem store and beside the context serializer. Today the per-root focus map lives as statics on DocmemStore in js/docmem_tools/docmem.js (focusByRoot, setFocus, getFocus, clearFocus), reached through Docmem by static inheritance. Focus is not a property of the node table: it is in-memory session state that only context serialization reads. The sole reader is DocmemChat in js/docmem_chat.js (getFocus when building the message list, clearFocus when the focus node is gone); the sole writer is the docmem_focus command in js/docmem_tools/docmem_commands.js.
+Move the focus registry out of the docmem store and beside the context serializer. Today the per-root focus map lives as statics on DocmemStore in browser/js/docmem_tools/docmem.js (focusByRoot, setFocus, getFocus, clearFocus), reached through Docmem by static inheritance. Focus is not a property of the node table: it is in-memory session state that only context serialization reads. The sole reader is DocmemChat in browser/js/docmem_chat.js (getFocus when building the message list, clearFocus when the focus node is gone); the sole writer is the docmem_focus command in browser/js/docmem_tools/docmem_commands.js.
 
-Work: create a small focus registry module in the chat layer (for example js/focus_registry.js exporting a FocusRegistry with set, get, clear keyed by root id, or plain functions over one module-level Map), have DocmemChat and the focus command import it, and delete the statics from DocmemStore. Keep the behavior identical: focus is per root, in memory only, cleared when the focus node no longer exists, and docmem_focus(root, root) clears it. Update docs/SPEC_CHAT.md so the focus section names the registry as chat-layer state rather than docmem state, leave SPEC_DOCMEM without any focus mention, and append a docs/ARCHITECTURE_LOG.md entry. Add a case to js/test_command_router.html covering set, clear via docmem_focus(root, root), and fallback when the focused node is deleted.
+Work: create a small focus registry module in the chat layer (for example browser/js/focus_registry.js exporting a FocusRegistry with set, get, clear keyed by root id, or plain functions over one module-level Map), have DocmemChat and the focus command import it, and delete the statics from DocmemStore. Keep the behavior identical: focus is per root, in memory only, cleared when the focus node no longer exists, and docmem_focus(root, root) clears it. Update docs/SPEC_CHAT.md so the focus section names the registry as chat-layer state rather than docmem state, leave SPEC_DOCMEM without any focus mention, and append a docs/ARCHITECTURE_LOG.md entry. Add a case to browser/js/test_command_router.html covering set, clear via docmem_focus(root, root), and fallback when the focused node is deleted.
 ----
 Priority:   40
 Status: ToDo
@@ -186,7 +422,7 @@ ID: add-selected-2fxp
 Created: 2026-09-14T05:12:10Z
 Updated: 2026-09-14T05:12:10Z
 
-Add an "Add to selected" button to the Tasks tab (js/tasks_panel.js) next to "Add task". "Add task" always appends the new task node as the last child of the task root. "Add to selected" appends it as the last child of the selected task node instead, so the user can queue a subtask by hand. Disable or refuse it when no task node is selected, when the selected node is a summary, or when the selected node is the task currently running (the worker may be creating children under it). Appending under a queued or waiting task is safe in any harness state, since a node's hash does not cover its children. Update docs/TASK_DELEGATION_SPEC.md, Start and Stop section, to describe both controls.
+Add an "Add to selected" button to the Tasks tab (browser/js/tasks_panel.js) next to "Add task". "Add task" always appends the new task node as the last child of the task root. "Add to selected" appends it as the last child of the selected task node instead, so the user can queue a subtask by hand. Disable or refuse it when no task node is selected, when the selected node is a summary, or when the selected node is the task currently running (the worker may be creating children under it). Appending under a queued or waiting task is safe in any harness state, since a node's hash does not cover its children. Update docs/TASK_DELEGATION_SPEC.md, Start and Stop section, to describe both controls.
 ----
 Priority:   35
 Status: ToDo

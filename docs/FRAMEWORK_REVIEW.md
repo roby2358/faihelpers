@@ -10,13 +10,13 @@ The main open issues are: **a cluster of spec–implementation divergences** (th
 
 ## Strengths
 
-1. **The core bet is well-executed.** Memory-as-tree with explicit compression (`addSummary` reparents originals under the summary — reversible, auditable) is genuinely implemented, not just described. `expandToLength` (`js/docmem_tools/docmem.js`) is a thoughtful algorithm — reverse-BFS priority favoring recency, no-holes budget consumption guaranteeing no orphaned children — and its implementation matches SPEC_DOCMEM exactly, with a good explanatory comment.
+1. **The core bet is well-executed.** Memory-as-tree with explicit compression (`addSummary` reparents originals under the summary — reversible, auditable) is genuinely implemented, not just described. `expandToLength` (`browser/js/docmem_tools/docmem.js`) is a thoughtful algorithm — reverse-BFS priority favoring recency, no-holes budget consumption guaranteeing no orphaned children — and its implementation matches SPEC_DOCMEM exactly, with a good explanatory comment.
 
-2. **Clean layering.** `Docmem` (tree logic) → `DocmemSQLite` (SQL) → `SharedDatabase` (connection singleton) is strictly respected. `AgentLoop` (`js/agent_loop.js`) honors SPEC_DELEGATE's "no UI dependencies" requirement — it takes callbacks and never touches the DOM, so it would work headless.
+2. **Clean layering.** `Docmem` (tree logic) → `DocmemSQLite` (SQL) → `SharedDatabase` (connection singleton) is strictly respected. `AgentLoop` (`browser/js/agent_loop.js`) honors SPEC_DELEGATE's "no UI dependencies" requirement — it takes callbacks and never touches the DOM, so it would work headless.
 
 3. **Structural integrity is enforced.** All move operations validate against cycles before committing — self-moves, moves under a descendant, and sibling moves relative to the node's own children are all rejected — and `getRootOfNode` detects cycles in the parent chain and fails loudly rather than looping, so even corrupt imported data can't hang the tab.
 
-4. **Safe command execution.** The pytool PEG grammar (`js/pytool/pytool.pegjs`) accepts only function names and string literals — no expressions, no interpolation, no eval path. Model output is structurally incapable of executing arbitrary JS. Unknown commands and parse errors are fed back to the model as correctable tool results rather than crashing the loop (`agent_loop.js:executeCallList`).
+4. **Safe command execution.** The pytool PEG grammar (`browser/js/pytool/pytool.pegjs`) accepts only function names and string literals — no expressions, no interpolation, no eval path. Model output is structurally incapable of executing arbitrary JS. Unknown commands and parse errors are fed back to the model as correctable tool results rather than crashing the loop (`agent_loop.js:executeCallList`).
 
 5. **Optimistic locking is real.** SHA-512 content hashing with compare-and-swap updates (`docmem_types.js:NodeHasher`, `docmem_sqlite.js:executeUpdateWithOptimisticLock`), and lock failures produce agent-readable messages telling the model to re-read and retry — a nice touch for LLM consumers.
 
@@ -64,7 +64,7 @@ Related detail: the expanded docmem system messages sit at the end of the messag
 
 ## Code Quality
 
-- **`js/bash/` is a retained early version** of the command-syntax parser (the predecessor of pytool) and is not imported anywhere at runtime — only pytool is live. A one-line README in the directory would keep readers from assuming it's active.
+- **`browser/js/bash/` is a retained early version** of the command-syntax parser (the predecessor of pytool) and is not imported anywhere at runtime — only pytool is live. A one-line README in the directory would keep readers from assuming it's active.
 - **Duplication:** `getSortedChildren` exists in both `Docmem` and `DocmemChat`; `deleteExistingRoot`/`createChatRootNode` in `DocmemChat` partially reimplement `Docmem.createRoot`; `DocmemSQLite.getAllRoots` exists as both instance and static with different return shapes (Node vs plain object). Minor, but the kind of drift that breeds bugs.
 - **Illusory scoping:** `Docmem` takes a `docmemId` but every method operates on the shared table with no root check — `new Docmem('a').getNode(nodeOfB)` works fine. That's a deliberate design (SPEC_DELEGATE: no access control), but the constructor parameter implies a boundary that doesn't exist; a comment on the class would prevent false assumptions.
 - **`index.js` at 1,075 lines** is the largest hand-written file and mixes four tabs' worth of UI. Fine for now; first candidate to split when it grows.
@@ -82,7 +82,7 @@ Two things to be aware of: `logRequest`/`logSuccessResponse` print the full prom
 
 ## Testing
 
-There is no automated test suite; the two parser test pages (`js/bash/test_command_parser.html`, `js/pytool/test_pytool_parser.html`) are manual, and only the pytool one covers the live parser. The most valuable target is `Docmem` itself: its operations are pure logic over a database and would be straightforward to test in Node with an in-memory DuckDB (or a stub `DocmemSQLite`) — move/copy/summary/delete edge cases are exactly where small property tests pay off. Even a single `test_docmem.html` page in the existing style would be a large step up.
+There is no automated test suite; the two parser test pages (`browser/js/bash/test_command_parser.html`, `browser/js/pytool/test_pytool_parser.html`) are manual, and only the pytool one covers the live parser. The most valuable target is `Docmem` itself: its operations are pure logic over a database and would be straightforward to test in Node with an in-memory DuckDB (or a stub `DocmemSQLite`) — move/copy/summary/delete edge cases are exactly where small property tests pay off. Even a single `test_docmem.html` page in the existing style would be a large step up.
 
 ## Prioritized Recommendations
 

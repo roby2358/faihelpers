@@ -1,4 +1,4 @@
-# Fai Helpers — static browser app served over HTTP (ES modules need HTTP, not file://)
+# Fai Helpers — static browser app in browser/, served over HTTP (ES modules need HTTP, not file://)
 #
 # Uses normal (non-shebang) recipes so `just` doesn't write an executable temp
 # file — shebang recipes fail with "Permission denied" on WSL / NTFS mounts.
@@ -17,7 +17,7 @@ up:
     @if [ -f "{{pidfile}}" ] && kill -0 "$(cat {{pidfile}})" 2>/dev/null; then \
         echo "Server already running (pid $(cat {{pidfile}})) at http://localhost:{{port}}"; \
     else \
-        setsid nohup npx serve . -l {{port}} >/dev/null 2>&1 & \
+        setsid nohup npx serve browser -l {{port}} >/dev/null 2>&1 & \
         echo $! > "{{pidfile}}"; \
         echo "Serving http://localhost:{{port}} (pid $(cat {{pidfile}}))"; \
     fi

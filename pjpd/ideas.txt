@@ -3,7 +3,7 @@ ID: standing-72ye
 Created: 2026-11-30T00:41:33Z
 Updated: 2026-11-30T01:34:18Z
 
-Standing passes: keep the task harness working when the queue empties. Today an empty queue stops the harness (js/task_harness.js selectionLoop logs "no eligible task; stopped"). Standing passes were the stated reason the idle state was dropped on 2026-09-14, but none exist. The token budget added on 2026-11-30 now provides a brake, which makes an endless loop safe to build.
+Standing passes: keep the task harness working when the queue empties. Today an empty queue stops the harness (browser/js/task_harness.js selectionLoop logs "no eligible task; stopped"). Standing passes were the stated reason the idle state was dropped on 2026-09-14, but none exist. The token budget added on 2026-11-30 now provides a brake, which makes an endless loop safe to build.
 
 Proposed design: a standing pass is a template node under the task root with context_type "standing", the lens in context_name, and the instruction as its text. The harness never runs a template directly and selection skips it. When no task is eligible and at least one template exists, the harness appends one queued task per template (same lens, same instruction) as the last children of the task root and carries on selecting. The user steers by adding, editing or deleting templates during a run; the Tasks panel needs a control to add one and should show templates distinctly from tasks.
 
@@ -19,7 +19,7 @@ ID: requeue-fold-ucm6
 Created: 2026-11-30T00:41:26Z
 Updated: 2026-11-30T00:41:26Z
 
-Failed tasks cannot be requeued from the Tasks panel. The requeue button (js/tasks_panel.js setStatus) writes status=queued on the task node, but a failed task sits beneath a summary node with context_value failed, and the harness walk never descends into summaries, so the task is never selected. Recovery today means moving the node out from under the summary by hand on the Docmem tab. Requeue on a folded task should unfold it (lift the task back to the summary's position and delete the summary) or the panel should offer a separate retry control on failed summary rows.
+Failed tasks cannot be requeued from the Tasks panel. The requeue button (browser/js/tasks_panel.js setStatus) writes status=queued on the task node, but a failed task sits beneath a summary node with context_value failed, and the harness walk never descends into summaries, so the task is never selected. Recovery today means moving the node out from under the summary by hand on the Docmem tab. Requeue on a folded task should unfold it (lift the task back to the summary's position and delete the summary) or the panel should offer a separate retry control on failed summary rows.
 ----
 Score:   55
 ID: blk-clobber-urkk
@@ -40,7 +40,7 @@ ID: api-burn-diqg
 Created: 2026-11-30T00:41:26Z
 Updated: 2026-11-30T00:46:38Z
 
-(Done) An API outage burns the whole task queue. In js/task_harness.js any API error (rate limit, expired key, no credit, network drop) is an `error` outcome: it adds 1 to the task's `failures` and requeues it with no delay, so three errors in a row fold the task as failed and the next task gets the same treatment. Every queued task can be folded as failed within seconds for a cause that has nothing to do with the task. Infrastructure failures should be retried with backoff and then pause the harness, without charging the task.
+(Done) An API outage burns the whole task queue. In browser/js/task_harness.js any API error (rate limit, expired key, no credit, network drop) is an `error` outcome: it adds 1 to the task's `failures` and requeues it with no delay, so three errors in a row fold the task as failed and the next task gets the same treatment. Every queued task can be folded as failed within seconds for a cause that has nothing to do with the task. Infrastructure failures should be retried with backoff and then pause the harness, without charging the task.
 ----
 Score:   80
 ID: spend-brake-bubx

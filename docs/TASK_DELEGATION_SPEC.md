@@ -11,7 +11,7 @@ Replace synchronous delegation (a parent agent blocking on a child agent) with a
 - **Summary node**: a node with `context_type = summary` inserted above a finished task by folding. The original task subtree is preserved beneath it. The harness never descends into a summary node, and context serialization omits its children, so the tree compresses as work completes.
 - **Fold**: the docmem summarize operation (SPEC_DOCMEM, Summary Operations; it accepts non-leaf nodes) applied to a task node. Folding is what removes a task from the harness's traversal.
 - **State block**: a `{key=value, ...}` block at the start of a task node's text, read and written by both the harness and workers. Specified under Task Docmem Structure.
-- **Harness**: plain JavaScript (`TaskHarness` in `js/task_harness.js`) that selects the next task, constructs an AgentLoop for it, and updates the state block around the run. It is the only component that dequeues.
+- **Harness**: plain JavaScript (`TaskHarness` in `browser/js/task_harness.js`) that selects the next task, constructs an AgentLoop for it, and updates the state block around the run. It is the only component that dequeues.
 - **Worker**: the agent the harness runs on a task, as distinct from the user-facing chat agent. A worker is an AgentLoop over the task's chat docmem.
 - **Run**: one execution of a worker on one task, from the harness writing `status=running` to the harness writing the terminal state. `attempts` counts runs. Every run ends in exactly one of the ways listed under Termination.
 - **Chat docmem**: the conversation docmem for one task, created on the task's first run and reused on every later run, so a revisited task remembers what it planned.

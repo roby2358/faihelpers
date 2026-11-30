@@ -8,12 +8,12 @@ Fai Helpers is a browser-based agent framework centered around **Docmem**, a hie
 
 ## Running and Testing
 
-Pure browser ES modules, no build step or bundler. Serve the directory over HTTP with `npx serve . -l 8137` (or `just up`) and open `http://localhost:8137` (`file://` won't work — ES modules require HTTP). CDN dependencies: DuckDB WASM (dynamic import), gpt-tokenizer. Tests: open `js/bash/test_command_parser.html`, `js/pytool/test_pytool_parser.html`, `js/test_task_harness.html`, and `js/test_command_router.html` in the browser. No automated test suite.
+Pure browser ES modules, no build step or bundler. The app lives in `browser/` (`index.html`, `css/`, `js/`); specs, the backlog and TOML fixtures stay at the repository root. Serve `browser/` over HTTP with `npx serve browser -l 8137` (or `just up`) and open `http://localhost:8137` (`file://` won't work — ES modules require HTTP). CDN dependencies: DuckDB WASM (dynamic import), gpt-tokenizer. Tests: open `js/bash/test_command_parser.html`, `js/pytool/test_pytool_parser.html`, `js/test_task_harness.html`, and `js/test_command_router.html` under the served root (files in `browser/js/`). No automated test suite.
 
 **Regenerate parsers** after editing `.pegjs` grammars:
 ```
-npx peggy --format es -o js/bash/command_parser.js js/bash/command.pegjs
-npx peggy --format es -o js/pytool/pytool_parser.js js/pytool/pytool.pegjs
+npx peggy --format es -o browser/js/bash/command_parser.js browser/js/bash/command.pegjs
+npx peggy --format es -o browser/js/pytool/pytool_parser.js browser/js/pytool/pytool.pegjs
 ```
 
 ## Architecture
@@ -22,7 +22,7 @@ npx peggy --format es -o js/pytool/pytool_parser.js js/pytool/pytool.pegjs
 
 Hierarchical tree stored in DuckDB WASM (in-memory, single shared connection). Each docmem is identified by its root node ID (`parentId = null`).
 
-**Key files:** `js/docmem_tools/docmem.js` (Docmem class), `docmem_sqlite.js` (DB interface), `docmem_types.js` (Node class, hash, optimistic locking)
+**Key files:** `browser/js/docmem_tools/docmem.js` (Docmem class), `docmem_sqlite.js` (DB interface), `docmem_types.js` (Node class, hash, optimistic locking)
 
 **Node fields:** `id`, `parentId`, `text`, `order`, `tokenCount`, `contextType`, `contextName`, `contextValue`, `readonly`, `hash`. Nodes are differentiated by context metadata, not explicit types. Ordering uses 20%-weighted decimal interpolation. Readonly nodes (imported files) cannot be modified — agents create sibling "note" nodes instead.
 
@@ -32,35 +32,34 @@ Each agent is identified by its chat docmem root ID. The agent loop is specified
 
 **Execution flow:** User input → `chat.js:sendMessage()` → `AgentLoop.run()` → `DocmemChat.buildMessageList()` (constructs messages from docmem tree) → `OpenRouterAPI.chat()` (OpenRouter.ai, OpenAI-compatible protocol) → extract `` ```pytool `` blocks → `parsePytool()` → `command_router.js` dispatches to `DocmemCommands` or `SystemCommands`. Loop iterates until no more tool calls, or `suspend()`/`finish()` is called.
 
-**Task harness:** `js/task_harness.js` (`TaskHarness`) is bound to one task docmem, selects the next task node in preorder, runs an AgentLoop on it with a scoped read-set (`DocmemChat` `readSet`/`lensId` options), and writes the `{key=value}` state block at the start of the task text. `suspend()` and `finish(summary)` end a run; `finish` folds the task under a summary node. Driven by the Tasks tab (`js/tasks_panel.js`).
+**Task harness:** `browser/js/task_harness.js` (`TaskHarness`) is bound to one task docmem, selects the next task node in preorder, runs an AgentLoop on it with a scoped read-set (`DocmemChat` `readSet`/`lensId` options), and writes the `{key=value}` state block at the start of the task text. `suspend()` and `finish(summary)` end a run; `finish` folds the task under a summary node. Driven by the Tasks tab (`browser/js/tasks_panel.js`).
 
 ### Command Parsers
 
 Two PEG-based parsers (bash-style and Python-style tool calls):
-- `js/bash/command.pegjs` → `command_parser.js` (generated — do not edit)
-- `js/pytool/pytool.pegjs` → `pytool_parser.js` (generated — do not edit)
+- `browser/js/bash/command.pegjs` → `command_parser.js` (generated — do not edit)
+- `browser/js/pytool/pytool.pegjs` → `pytool_parser.js` (generated — do not edit)
 - **Regenerate with Peggy** when modifying `.pegjs` grammars
 
-**Command handlers:** `js/docmem_tools/docmem_commands.js`, `js/system_tools/system_commands.js`
+**Command handlers:** `browser/js/docmem_tools/docmem_commands.js`, `browser/js/system_tools/system_commands.js`
 
 ### Persistence
 
-- **TOML** (`js/persist/toml.js`) — Full docmem state export/import (nodes default `readonly = 0`)
-- **Line/Paragraph import** (`js/persist/line.js`, `paragraph.js`) — Text file import as readonly sibling nodes
-
-- **Autosave** (`js/persist/autosave.js`) — After each task-harness run, every docmem is snapshotted to IndexedDB; Restore autosave on the Persist tab loads the last session's snapshot
+- **TOML** (`browser/js/persist/toml.js`) — Full docmem state export/import (nodes default `readonly = 0`)
+- **Line/Paragraph import** (`browser/js/persist/line.js`, `paragraph.js`) — Text file import as readonly sibling nodes
+- **Autosave** (`browser/js/persist/autosave.js`) — After each task-harness run, every docmem is snapshotted to IndexedDB; Restore autosave on the Persist tab loads the last session's snapshot
 
 Database is in-memory only — data lost on reload unless saved to TOML or restored from the autosave.
 
 ### UI
 
-Five tabs: Chat (OpenRouter API + command parsing), Tasks (task harness, `js/tasks_panel.js`), View (read-only exploration), Docmem (tree CRUD), Persist (save/load/import). Tab plumbing lives in `js/index.js`.
+Five tabs: Chat (OpenRouter API + command parsing), Tasks (task harness, `browser/js/tasks_panel.js`), View (read-only exploration), Docmem (tree CRUD), Persist (save/load/import). Tab plumbing lives in `browser/js/index.js`.
 
 ## Specifications
 
 `docs/ARCHITECTURE_LOG.md` is an append-only record of architectural decisions: deltas and rationale go there. Specs, code, and comments describe the system as built, in its current state, without history or justification. When making an architectural change, append a log entry and update the affected spec to the new current state.
 
-`SPEC_*.md` files are the **authoritative source** for system behavior. When modifying core behavior, always consult and update relevant specs, which live in `docs/`: `SPEC_DOCMEM.md`, `SPEC_DOCMEM_ATOMICITY.md`, `SPEC_DOCMEM_SERIALIZATION.md`, `SPEC_DOCMEM_WIKI.md`, `SPEC_AGENTS.md`, `SPEC_DELEGATE.md`, `SPEC_CHAT.md` — plus the parser specs `js/bash/SPEC_COMMAND_PARSER.md` and `js/pytool/SPEC_PYTOOL_PARSER.md`.
+`SPEC_*.md` files are the **authoritative source** for system behavior. When modifying core behavior, always consult and update relevant specs, which live in `docs/`: `SPEC_DOCMEM.md`, `SPEC_DOCMEM_ATOMICITY.md`, `SPEC_DOCMEM_SERIALIZATION.md`, `SPEC_DOCMEM_WIKI.md`, `SPEC_AGENTS.md`, `SPEC_DELEGATE.md`, `SPEC_CHAT.md` — plus the parser specs `browser/js/bash/SPEC_COMMAND_PARSER.md` and `browser/js/pytool/SPEC_PYTOOL_PARSER.md`.
 
 ## DuckDB WASM Patterns
 

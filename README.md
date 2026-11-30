@@ -4,10 +4,10 @@ A browser-based agent framework centered around **Docmem**, a hierarchical docum
 
 ## Getting Started
 
-No build step required. Serve the project directory over HTTP and open `index.html`. ES modules require HTTP, so `file://` won't work.
+No build step required. The app lives in `browser/`. Serve that directory over HTTP and open `index.html`. ES modules require HTTP, so `file://` won't work.
 
 ```bash
-npx serve . -l 8137
+npx serve browser -l 8137
 ```
 
 Then open `http://localhost:8137`.

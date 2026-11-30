@@ -236,3 +236,9 @@ The harness's idle state (started but nothing eligible) is gone: an empty queue 
 **Delta.** The harness calls a required `onTaskEnd` hook after each run's terminal write. The Tasks panel uses it to snapshot every docmem (per-root TOML) into IndexedDB (`js/persist/autosave.js`). Two slots: `current`, rewritten on each save, and `previous`, the last session's snapshot, set aside at page load. The Persist tab gains Restore autosave.
 
 **Rationale.** The store is in memory, so a tab crash lost a whole unattended run. A snapshot per task bounds the loss to the task in flight. The snapshot reuses the TOML serializer, so it needs no second format and no change to the store. Restore is explicit and not automatic because a page load is also how the user gets a clean slate; the second slot keeps a fresh run from overwriting the last session's work before the user has restored it. Full IndexedDB persistence of the live database stays a separate task (pjpd persist-bzb3).
+
+## 2026-11-30: Browser app moved under browser/
+
+**Delta.** `index.html`, `css/`, `js/`, and `favicon.svg` moved to `browser/` with their history. `just up` and the documented `npx serve` command serve `browser/` as the web root, so URLs are unchanged. Specs, the pjpd backlog, and `toml/` stay at the repository root. Path references in CLAUDE.md, README, the specs, and open pjpd records now carry the `browser/` prefix; earlier entries in this log keep the paths they were written with.
+
+**Rationale.** The next step is a service backed by a real database. Moving the browser implementation into its own directory keeps it runnable as it is and leaves the root free for the service, without a second copy that would drift.
