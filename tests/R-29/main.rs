@@ -62,10 +62,10 @@ fn reversed_unrelated_and_root_ranges_are_errors() {
         format!("Start node and end node must have the same parent. Start node parent: doc, End node parent: {}", tree.id("B"))
     );
     let err = store.add_summary("doc", "doc", "s", &summary_context()).unwrap_err();
-    assert!(matches!(err, StoreError::SummaryOfRoot { .. }), "{err:?}");
+    assert!(matches!(err, StoreError::SummaryOfRoot), "{err:?}");
     assert_eq!(err.to_string(), "Cannot summarize root nodes");
     let err = store.add_summary("doc", "other", "s", &summary_context()).unwrap_err();
-    assert!(matches!(err, StoreError::SummaryOfRoot { .. }), "{err:?}");
+    assert!(matches!(err, StoreError::SummaryOfRoot), "{err:?}");
     let err = store.add_summary(&tree.id("A"), "ghost", "s", &summary_context()).unwrap_err();
     assert!(matches!(err, StoreError::NotFound { .. }), "{err:?}");
     assert_eq!(snapshot(&raw), before);

@@ -21,7 +21,7 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 | R-11 | Explicit creation | Read, append to, or walk a root id that was never created | Error; no node is created | automated |
 | R-12 | Traversal only | Serialize the same tree twice | Identical output, built only from node texts | automated |
 | R-13 | Schema | A fresh database file opened by the store | The nodes table and its (parent_id, order_value) index exist; journal mode is WAL; inserting a row whose parent_id names no node fails | automated |
-| R-14 | TOML interchange format | Export of a tree with ids needing quotes, single-line and multi-line content, a readonly node | Sections follow the format: bare or quoted names, parent line, one-line escaped context, content form by rule, readonly line only when 1 | not yet covered |
+| R-14 | TOML interchange format | Export of a tree with ids needing quotes, single-line and multi-line content, a readonly node | Sections follow the format: bare or quoted names, parent line, one-line escaped context, content form by rule, readonly line only when 1 | automated |
 | R-15 | Node id generation | Many generated ids | Each is NODE_ID_LENGTH characters from NODE_ID_ALPHABET | automated |
 | R-16 | Token estimate | Texts of length 0, 1, CHARS_PER_TOKEN and CHARS_PER_TOKEN + 1; a text of emoji | Counts 0, 1, 1, 2; each emoji counts as one character | automated |
 | R-17 | Metadata line | A node with empty name and value | `id type:: updated_at`, single spaces between the three parts | automated |
@@ -45,11 +45,11 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 | R-35 | Search | Each mode with a hit in text and in a context field; mixed case; more than SEARCH_LIMIT hits; an invalid regex; an empty pattern | Hits ordered by depth then order, with paths and snippets; truncation flagged; the last two are errors | automated |
 | R-36 | Root of node | A deep node; a node whose parent row is missing | Its root; an error | automated |
 | R-37 | Focus | Set, get, clear; get after the focus node is deleted and a reader has run | Registry returns what was set; the reader clears the stale entry | automated |
-| R-38 | TOML export | A tree whose contents have quotes, backslashes, triple quotes, blank lines, leading and trailing spaces | Importing the export yields the same ids, parents, contexts, readonly flags, order and exact text | not yet covered |
-| R-39 | TOML import | A file written by the JavaScript exporter with a timestamp in a context value; content whose lines start with `#`, `[` or are blank; files with an orphan, two roots, a duplicate id, a missing context, readonly=2; a root id that already exists; an interior id that exists in another docmem | Context value keeps its colons; content is intact; each faulty file is refused with nothing imported or deleted; the existing docmem is replaced; the colliding node gets a new id, keeps its children, and the other docmem is untouched | not yet covered |
-| R-40 | Text import | A file with blank lines and trailing spaces, by lines and by paragraphs; an empty file | One readonly node per non-empty piece, trimmed, in order, under a writable root; the empty file is an error | not yet covered |
-| R-41 | Seeding | Open a fresh store; edit the seed; reopen | The seed docmem exists after the first open; the edit is still there after the second | not yet covered |
-| R-42 | Reseed | Edit the seed and reseed it; reseed an id that is not a seed | Shipped content is back; the second call is refused | not yet covered |
+| R-38 | TOML export | A tree whose contents have quotes, backslashes, triple quotes, blank lines, leading and trailing spaces | Importing the export yields the same ids, parents, contexts, readonly flags, order and exact text | automated |
+| R-39 | TOML import | A file written by the JavaScript exporter with a timestamp in a context value; content whose lines start with `#`, `[` or are blank; files with an orphan, two roots, a duplicate id, a missing context, readonly=2; a root id that already exists; an interior id that exists in another docmem | Context value keeps its colons; content is intact; each faulty file is refused with nothing imported or deleted; the existing docmem is replaced; the colliding node gets a new id, keeps its children, and the other docmem is untouched | automated |
+| R-40 | Text import | A file with blank lines and trailing spaces, by lines and by paragraphs; an empty file | One readonly node per non-empty piece, trimmed, in order, under a writable root; the empty file is an error | automated |
+| R-41 | Seeding | Open a fresh store and seed it; edit the seed; reopen and seed again; seed a store twice | The seed docmem exists after the first seeding; the edit is still there after the second; the node count is unchanged by the repeat | automated |
+| R-42 | Reseed | Edit the seed and reseed it; reseed an id that is not a seed | Shipped content is back; the second call is refused | automated |
 | R-43 | Transaction scope | Each writing rule observed from a second read connection while it runs | The second connection sees the state before or after, never between | not yet covered |
 | R-44 | Renumber on exhaustion | Insert after the same anchor until a computed order would equal a bound; then one more | The parent's children are renumbered ORDER_STEP apart in the same order with ids unchanged, and the new node lands in its place; a forced failure leaves no renumbering behind | automated |
 | R-45 | One chat test | A root with context_type chat_session and an id without the chat_ prefix; a root with the prefix and another context type | The first is left out of the roster and context; the second is shown | not yet covered |
@@ -164,16 +164,14 @@ Each `automated` R-row owns the directory `tests/R-n/`, whose `main.rs` Cargo ru
 
 ## Status
 
-2026-11-30. The Rust crate has its node store, with every docmem tree operation, and the agent command layer: the pytool parser, block extraction, validate-then-execute over a response, the task and chat routers with every agent command, and the tool prompts. Those rows and the tree invariants are automated. Every other row is not yet covered, and R-56 is manual only.
+2026-11-30. The Rust crate has its node store, with every docmem tree operation; the agent command layer: the pytool parser, block extraction, validate-then-execute over a response, the task and chat routers with every agent command, and the tool prompts; and persistence: TOML export and import, text import, seeding and reseed. Those rows and the tree invariants are automated. Every other row is not yet covered, and R-56 is manual only.
 
 Partial coverage:
 
-- R-2: the TOML import half is not tested; TOML import is not built.
-- R-3: the invariant is checked after one fixed sequence of create, move, copy, add summary and delete, not after any sequence; import is not built.
-- R-6: only create root and create node are tested; TOML import, the other creation path, is not built.
-- R-6: a missing context field cannot be written through the store's API, so the refusal is tested at the database (NOT NULL) only.
-- R-10: delete subtree, move, copy and add summary are forced to fail partway; TOML import and reseed are not built.
+- R-3: the invariant is checked after one fixed sequence of create, move, copy, add summary, delete and import, not after any sequence.
+- R-6: create root and create node cannot be given a missing context field, so for them the refusal is tested at the database (NOT NULL); TOML import's refusal is tested directly.
 - R-13: foreign-key enforcement is shown on a second connection with the pragma set; the store's own connection setting is not observed directly.
+- R-41: the server, whose start runs seeding after opening the store, is not built, so the tests open the store and call seeding themselves.
 - R-60: the "execution error" branch is not tested: no Rust command fails by raising, since every store error comes back as a failed result.
 - R-64: the client interface is not built, so its half is tested against the store, which the interface will call: the store accepts the long field.
 - R-65: the message list is not built; the three prompts are tested as the one string `tool_prompts()` that it will send.

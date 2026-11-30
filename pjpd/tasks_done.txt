@@ -124,6 +124,26 @@ Done when: cargo test passes; the ported cases live under the tests/R-n director
 
 Decided: the 24-character limit and the non-empty context_type check live here, in the agent command layer, and nowhere else. docmem_create refuses an empty id.
 ----
+Priority:   92
+Status: Done
+ID: rs-toml-seed-nkig
+Created: 2026-11-30T02:04:08Z
+Updated: 2026-11-30T04:33:35Z
+
+Port TOML interchange, text import and seeding to Rust.
+
+Goal: existing TOML dumps and templates load into the database, a docmem exports to the same format, and a fresh database gets its prompt docmems.
+
+Context: the browser app in browser/ is being replaced by a local single-user service: a Rust crate at the repository root (Cargo.toml, src/, tests/), axum + tokio for HTTP and WebSocket, rusqlite with bundled SQLite as the only store (one database file, one writer), reqwest for OpenRouter, static vanilla-JS web UI in web/ served by the binary. browser/ is a frozen reference and must not be edited. Behaviour is parity with browser/ unless stated.
+
+The design docs are docs/ONTOLOGY.md, docs/CRITERIA.md and docs/DECISIONS.md in the ontology-spec format (load the ontology-spec skill). Each automated R-row owns tests/R-n/main.rs (Cargo discovers a directory with main.rs as one integration test target); a coverage test fails when an automated row has no such directory. In the same change, flip the rows you cover from "not yet covered" to "automated", retag the rules you build from [D, unbuilt] to [D], and add DECISIONS History lines.
+
+Build a persist module porting browser/js/persist/toml.js (the project's own TOML dialect: one section per node with parent-node-id, context as type:name:value, content with triple-quoted multi-line strings and its escaping, readonly; do not use a general TOML crate unless it reproduces this format byte for byte), with export of one docmem to text, import of one docmem from text replacing an existing root of the same id inside one transaction, and import of a multi-root dump (sections for several roots in one text). Port line and paragraph import (browser/js/persist/line.js, paragraph.js) producing readonly nodes. Port seeding from browser/js/system_prompts (seed.js and the prompt docmems): on opening a database, each seed docmem is created if its root is absent and left alone if present. Add an explicit reseed operation that, for a named seed docmem, replaces its tree with the shipped content inside one transaction and fails for an id that is not a seed.
+
+Done when: cargo test passes; a round-trip test exports and re-imports a tree containing quotes, backslashes, triple quotes and blank lines and compares every field; toml/house-style.toml imports and re-exports to identical text; seeding twice leaves the node count unchanged; the covered CRITERIA rows read "automated".
+
+Decided: the importer reads every file the JavaScript exporter wrote but fixes two quirks: the context string splits on the first two colons only (values such as ISO timestamps contain colons), and leading and trailing whitespace of content is preserved. The exporter writes content so that it round-trips exactly. Imported text files produce readonly nodes under a writable root. Add to the done-when: toml/dump.toml (when present locally) imports every root including task and chat roots; a reseed test edits the root prompt, reseeds, and finds the shipped text.
+----
 Priority:   90
 Status: Done
 ID: node-ids-gjb6

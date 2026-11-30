@@ -60,6 +60,34 @@ pub enum StoreError {
     InvalidPattern { message: String },
     #[error("Optimistic lock failed for node {id}: {}. The node was modified by another operation. Please read the current state and retry your update.", if *deleted { "Another agent deleted the node" } else { "Another agent changed the node. Review the operation and try again." })]
     OptimisticLock { id: String, deleted: bool },
+    #[error("TOML line {line}: a section has no id")]
+    MissingSectionId { line: usize },
+    #[error("TOML line {line}: unterminated multiline string")]
+    UnterminatedString { line: usize },
+    #[error("No nodes found in TOML")]
+    NoSections,
+    #[error("No root node found in TOML")]
+    NoRoot,
+    #[error("Multiple root nodes found in TOML: {}", .ids.join(", "))]
+    MultipleRoots { ids: Vec<String> },
+    #[error("Node {id} appears more than once in TOML")]
+    DuplicateId { id: String },
+    #[error("Node {id} has no context in TOML")]
+    MissingContext { id: String },
+    #[error("Node {id} has context {context:?}, which is not type:name:value")]
+    MalformedContext { id: String, context: String },
+    #[error("Node {id} has readonly={value}; readonly must be 0 or 1")]
+    BadReadonly { id: String, value: String },
+    #[error("Node {id} names parent {parent_id}, which is not in the TOML")]
+    OrphanNode { id: String, parent_id: String },
+    #[error("Node {id} is not reachable from the root of the TOML")]
+    Unreachable { id: String },
+    #[error("Node {id} is not a root")]
+    NotRoot { id: String },
+    #[error("No non-empty pieces found in the text")]
+    NothingToImport,
+    #[error("{id} is not a seed docmem")]
+    NotASeed { id: String },
     #[error("Database error: {0}")]
     Database(#[from] rusqlite::Error),
 }

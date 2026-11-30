@@ -48,6 +48,7 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-11-30 — reduced form decided; unbuilt.
   - 2026-11-30 — built in part: the store opens in WAL mode and create node, with any renumbering it needs, is one transaction; the multi-row rules are not built.
   - 2026-11-30 — built for the tree operations: delete subtree, move, copy and add summary each run in one rusqlite transaction, and a failure forced partway leaves every row as it was. TOML import and reseed are not built.
+  - 2026-11-30 — built for TOML import, reseed and text import: each runs in one transaction, and an import or reseed forced to fail partway leaves the replaced docmem in place.
 
 ### D-6 Optimistic locking is kept — *Decided*
 - **Alternatives:** keep the hash but stop comparing it; drop the hash.
@@ -173,6 +174,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - before 2026-07 — TOML export and import built as the only way to keep a docmem.
   - 2026-11-30 — role reduced to interchange; context splits on the first two colons; whitespace preserved; unbuilt.
+  - 2026-11-30 — built in `src/persist`: the importer splits the context on its first two colons and preserves content whitespace; `toml/house-style.toml` imports and re-exports to identical text, and a local browser dump imports every root, task and chat roots included.
 
 ### D-20 Imported text files are readonly — *Decided*
 - **Alternatives:** writable, which is what the browser code does.
@@ -181,6 +183,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **History:**
   - before 2026-07 — specified; the browser importers have always written `readonly = 0`.
   - 2026-11-30 — confirmed as specified; unbuilt.
+  - 2026-11-30 — built: `import_text` writes each line or paragraph readonly under a writable root.
 
 ### D-21 Serialize skips only a root — *Decided*
 - **Alternatives:** always skip the start node.
@@ -196,6 +199,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt.
+  - 2026-11-30 — built: the shipped content is a TOML file in `src/seeds`; seeding imports it when the root is absent, and reseed imports it over the existing tree. Seeding is a store operation the server's start will call after opening the store.
 
 ### D-23 `parent_id` is an enforced foreign key — *Decided*
 - **Alternatives:** no constraint, as in the browser version, with the tree-shape invariant held by the rules alone.
@@ -220,6 +224,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** none.
 - **History:**
   - 2026-11-30 — decided; unbuilt. The browser version fails partway on such a file, after deleting the docmem it was replacing.
+  - 2026-11-30 — built: a taken or reserved interior id gets a generated id that also avoids every id in the file, and its children follow it.
 
 ### D-26 A copy reads its source before writing — *Decided*
 - **Alternatives:** refuse a copy whose target is inside the copied subtree.
@@ -235,6 +240,7 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** found by an independent read of `persist/toml.js` against this document on 2026-11-30.
 - **History:**
   - 2026-11-30 — proposed after the independent check and accepted the same day; unbuilt.
+  - 2026-11-30 — built in the Rust importer.
 
 ### D-28 The context string is exported on one line with backslash escapes — *Decided*
 - **Alternatives:** the JavaScript exporter's rule, which writes a context containing a quote or backslash as a triple-quoted block that its own importer cannot read.
@@ -242,6 +248,14 @@ What was decided, why, and what changed when. This is the only document that loo
 - **Evidence:** confirmed under Node on 2026-11-30 that such a context does not survive a JavaScript round trip.
 - **History:**
   - 2026-11-30 — proposed after the independent check and accepted the same day; unbuilt.
+  - 2026-11-30 — built in the Rust exporter.
+
+### D-66 TOML import refuses an unreachable section and a root id held by an interior node, and checks a whole dump before writing — *Proposed*
+- **Alternatives:** for a cycle of sections, the JavaScript reader's "circular dependency" error, reached only after inserting what it could; for a root id held by an interior node, deleting that node's docmem or giving the root a new id; for a dump, committing each docmem as it is read.
+- **Why:** a section whose parent chain never reaches the root has no place in the tree; deleting another docmem because one of its interior ids matches a file's root id would destroy unrelated work, and a root id is chosen, so renaming it would surprise; checking a dump whole keeps a typo in its last docmem from leaving it half loaded.
+- **Evidence:** none.
+- **History:**
+  - 2026-11-30 — proposed and built with the Rust importer.
 
 ### Agents and orchestration
 
@@ -533,6 +547,9 @@ What was decided, why, and what changed when. This is the only document that loo
   - 2026-11-30 — built in part: a pytool parse error now reads `line <l>, column <c>: expected <tokens> but found <char or end of input>`. The other three rules belong to the harness and chat tasks.
 
 ## Records
+
+### 2026-11-30 — TOML interchange, text import and seeding ported to the Rust crate
+`src/persist/toml.rs` holds the format (pure text in and out), `src/persist/mod.rs` the store side (export, export all, import of one docmem, import of a dump, text import) and `src/seed.rs` seeding and reseed, covering R-14 and R-38 to R-42 and the import and reseed halves of R-2, R-6 and R-10. The decisions on interchange, readonly imports, seeding, taken ids and the importer's refusals carry their own History lines.
 
 ### 2026-11-30 — Pytool parser and agent command layer ported to the Rust crate
 `src/pytool.rs`, `src/commands.rs`, `src/execute.rs` and `src/prompts.rs` cover R-57 to R-65. The three tool prompts are the browser's template literals verbatim after escape processing. Store error texts were aligned with the browser's so a command passes them to the model unchanged (see the tool-owns-its-result decision); the move refusals now say which placement was refused.

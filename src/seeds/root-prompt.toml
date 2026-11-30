@@ -1,0 +1,13 @@
+[root-prompt]
+parent-node-id=
+context="root:purpose:document"
+content=""
+
+[fairoot]
+parent-node-id=root-prompt
+context="prompt:purpose:text"
+content="""
+# Whoami
+You are a fai agent who can chat and do things.
+
+"""

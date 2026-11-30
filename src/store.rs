@@ -73,6 +73,14 @@ impl Store {
         &self.conn
     }
 
+    pub(crate) fn conn_mut(&mut self) -> &mut Connection {
+        &mut self.conn
+    }
+
+    pub(crate) fn now(&self) -> String {
+        self.clock.now()
+    }
+
     pub fn find(&self, id: &str) -> Result<Option<Node>> {
         find_in(&self.conn, id)
     }
@@ -154,9 +162,7 @@ impl Store {
     /// Deletes the node and every descendant, descendants first.
     pub fn delete_subtree(&mut self, id: &str) -> Result<()> {
         let tx = self.conn.transaction()?;
-        for node in nodes_in(&tx, id)?.iter().rev() {
-            tx.execute("DELETE FROM nodes WHERE id = ?1", [&node.id])?;
-        }
+        delete_subtree_in(&tx, id)?;
         tx.commit()?;
         Ok(())
     }
@@ -223,6 +229,14 @@ impl Store {
     }
 }
 
+/// Deletes the node and every descendant, descendants first, inside the caller's transaction.
+pub(crate) fn delete_subtree_in(conn: &Connection, id: &str) -> Result<()> {
+    for node in nodes_in(conn, id)?.iter().rev() {
+        conn.execute("DELETE FROM nodes WHERE id = ?1", [&node.id])?;
+    }
+    Ok(())
+}
+
 /// Refuses a move across docmems, onto the node itself, beside a root, or to a parent
 /// inside the node's own subtree.
 fn check_move(conn: &Connection, placement: Placement, node: &Node, target: &Node) -> Result<()> {
@@ -279,7 +293,7 @@ fn require_writable(conn: &Connection, read: &Node) -> Result<()> {
     Ok(())
 }
 
-fn new_node(
+pub(crate) fn new_node(
     id: String,
     parent_id: Option<String>,
     text: &str,
@@ -338,7 +352,7 @@ pub(crate) fn children_in(conn: &Connection, parent_id: &str) -> Result<Vec<Node
     Ok(rows.collect::<rusqlite::Result<Vec<Node>>>()?)
 }
 
-fn insert(conn: &Connection, node: &Node) -> Result<()> {
+pub(crate) fn insert(conn: &Connection, node: &Node) -> Result<()> {
     let sql = format!("INSERT INTO nodes ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)");
     conn.execute(
         &sql,
@@ -362,9 +376,14 @@ fn insert(conn: &Connection, node: &Node) -> Result<()> {
 
 /// A generated id that names no node.
 fn fresh_id(conn: &Connection) -> Result<String> {
+    fresh_id_excluding(conn, &HashSet::new())
+}
+
+/// A generated id that names no node and is not among the ids about to be written.
+pub(crate) fn fresh_id_excluding(conn: &Connection, pending: &HashSet<String>) -> Result<String> {
     loop {
         let id = generate_node_id();
-        if id != RESERVED_ID && find_in(conn, &id)?.is_none() {
+        if id != RESERVED_ID && !pending.contains(&id) && find_in(conn, &id)?.is_none() {
             return Ok(id);
         }
     }

@@ -49,6 +49,35 @@ fn a_failed_copy_inserts_nothing_and_leaves_no_renumbering() {
 }
 
 #[test]
+fn a_failed_toml_import_neither_deletes_the_old_docmem_nor_inserts_any_node() {
+    let (mut store, raw, _) = file_store("r10_import");
+    build_tree(&mut store, "doc", "old\n  older\n");
+    let before = snapshot(&raw);
+    // The old docmem is deleted and the root and first node inserted before the refusal.
+    refuse(&raw, "INSERT", "NEW.text = 'boom'");
+    let text = "[doc]\nparent-node-id=\ncontext=\"root:purpose:document\"\ncontent=\"\"\n\n\
+                [a]\nparent-node-id=doc\ncontext=\"note::\"\ncontent=\"fine\"\n\n\
+                [b]\nparent-node-id=doc\ncontext=\"note::\"\ncontent=\"boom\"";
+    let err = store.import_toml(text).unwrap_err();
+    assert!(matches!(err, StoreError::Database(_)), "{err:?}");
+    assert_eq!(snapshot(&raw), before);
+}
+
+#[test]
+fn a_failed_reseed_leaves_the_edited_seed_in_place() {
+    let (mut store, raw, _) = file_store("r10_reseed");
+    store.seed().unwrap();
+    let prompt = store.require("fairoot").unwrap();
+    store.update_content(&prompt, "edited").unwrap();
+    let before = snapshot(&raw);
+    // The seed is deleted and its root reinserted before the prompt node is refused.
+    refuse(&raw, "INSERT", "NEW.id = 'fairoot'");
+    let err = store.reseed("root-prompt").unwrap_err();
+    assert!(matches!(err, StoreError::Database(_)), "{err:?}");
+    assert_eq!(snapshot(&raw), before);
+}
+
+#[test]
 fn a_failed_add_summary_leaves_no_summary_and_moves_nothing() {
     let (mut store, raw, _) = file_store("r10_summary");
     let tree = build_tree(&mut store, "doc", "first\n  child\nsecond\nboom\n");

@@ -32,6 +32,24 @@ fn created_nodes_never_get_id_last() {
     assert!(store.find("last").unwrap().is_none());
 }
 
+#[test]
+fn toml_import_refuses_a_root_named_last_and_creates_nothing() {
+    let mut store = memory_store();
+    let err = store.import_toml("[last]\nparent-node-id=\ncontext=\"root:purpose:document\"").unwrap_err();
+    assert!(matches!(err, StoreError::ReservedId), "{err:?}");
+    assert!(store.find("last").unwrap().is_none());
+}
+
+#[test]
+fn toml_import_gives_an_interior_node_named_last_a_new_id() {
+    let mut store = memory_store();
+    let text = "[doc]\nparent-node-id=\ncontext=\"root:purpose:document\"\n\n\
+                [last]\nparent-node-id=doc\ncontext=\"note::\"\ncontent=\"x\"";
+    store.import_toml(text).unwrap();
+    assert!(store.find("last").unwrap().is_none());
+    assert_eq!(texts(&store.children("doc").unwrap()), ["x"]);
+}
+
 /// Ported from browser/js/test_command_router.html: the refusal names the reserved reference.
 #[test]
 fn the_refusal_says_last_is_reserved() {

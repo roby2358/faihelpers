@@ -258,9 +258,9 @@ readonly=1                      (omitted when 0)
 
 - A section name or parent id made only of letters, digits, `_` and `-` is bare; any other is double-quoted with `"` escaped as `\"`.
 - Content containing a newline, a double quote or a backslash is written triple-quoted: the opening `"""` ends its line, the text follows with any `"""` inside escaped as `\"""`, and a line holding only `"""` closes it. Other content is double-quoted on one line.
-- **[D, unbuilt]** The context string is always double-quoted on one line, with `\` written as `\\` and `"` as `\"`.
+- The context string is always double-quoted on one line, with `\` written as `\\` and `"` as `\"`.
 - A reader accepts `\"` and `\\` in any double-quoted value, and the one-line form `content="""text"""`.
-- **[D, unbuilt]** Inside a triple-quoted block every line is content until the closing line: a line starting with `#` or `[`, or a blank line, is not a comment, a section or a separator there.
+- Inside a triple-quoted block every line is content until the closing line: a line starting with `#` or `[`, or a blank line, is not a comment, a section or a separator there.
 - Order, timestamps, token count and hash are not written. Sibling order is the order of sections.
 - Sections are separated by a blank line. Outside content, lines starting with `#` are comments.
 
@@ -481,46 +481,49 @@ a reader that finds the focus node missing clears the entry and uses the root
 ```
 one section per node of the docmem in preorder, in the interchange format
 ```
-**[D, unbuilt]** Content is written so that importing it returns the same string, including leading and trailing whitespace.
+Content is written so that importing it returns the same string, including leading and trailing whitespace.
 
 ### TOML import
 *Serves: G-2, Steerable.* [D]
 ```
 parse sections; every section needs an id; exactly one section has no parent
-context splits on its first two colons: type, name, and the rest as value          [D, unbuilt]
-a section with no context line, or a context with fewer than two colons: error      [D, unbuilt]
-two sections with the same id: error                                                [D, unbuilt]
-readonly must be 0 or 1 when written, and is 0 when absent; any other value: error  [D, unbuilt]
+context splits on its first two colons: type, name, and the rest as value
+a section with no context line, or a context with fewer than two colons: error
+two sections with the same id: error
+readonly must be 0 or 1 when written, and is 0 when absent; any other value: error
 a node whose parent never appears: error
+a section not reachable from the root through parent links: error                  [P]
 if the root id exists, delete that docmem first
-an interior id that already exists elsewhere in the store gets a newly generated id,
-and the file's children of that node follow it                                      [D, unbuilt]
+the root id held by a node that is not a root: error                                [P]
+an interior id that already exists elsewhere in the store, or is `last`, gets a newly
+generated id, and the file's children of that node follow it
 insert the root, then every node under its parent; siblings are ordered ORDER_STEP apart
-by their position in the file, wherever their parent's section appears              [D, unbuilt]
+by their position in the file, wherever their parent's section appears
 timestamps = now; hashes computed
-any error: nothing is imported and nothing is deleted                               [D, unbuilt]
+any error: nothing is imported and nothing is deleted
 ```
-**[D, unbuilt]** The whole import, including the delete, is one transaction. A dump holding several docmems is imported one docmem at a time, each in its own transaction.
+The whole import, including the delete, is one transaction. A dump holding several docmems, each led by a `# docmem <id>` comment, is imported one docmem at a time, each in its own transaction. **[P]** Every docmem of a dump is checked before any is written, so a faulty section refuses the whole dump.
 
 ### Text import
-*Serves: G-2.* [D, unbuilt]
+*Serves: G-2.* [D]
 ```
 lines: split on newlines, trim each, drop empty ones -> nodes line:source:upload
 paragraphs: remove carriage returns, split on blank lines, trim each, drop empty ones -> nodes paragraph:source:upload
 none left: error
-create a root root:purpose:document with id "<file name without extension>.<timestamp>"
+create a root root:purpose:document with id "<file name without extension>.<now with : and . as ->"
 append one readonly node per piece, in order
 ```
 
 ### Seeding
-*Serves: G-3, Steerable.* [D, unbuilt]
+*Serves: G-3, Steerable.* [D]
 ```
-on opening the store: for each seed docmem whose root is absent, create it with its shipped content
+a store operation, run by process start after the store is opened (opening alone seeds nothing):
+for each seed docmem whose root is absent, create it with its shipped content
 a seed docmem that exists is left as it is
 ```
 
 ### Reseed
-*Serves: Steerable.* [D, unbuilt]
+*Serves: Steerable.* [D]
 ```
 reseed(id): refuse unless id names a seed docmem
 replace that docmem's tree with its shipped content, in one transaction

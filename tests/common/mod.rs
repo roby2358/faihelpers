@@ -13,7 +13,10 @@ use faihelpers::{
 use rusqlite::types::Value;
 use rusqlite::Connection;
 
-/// 2026-11-30T00:00:00.000Z; each reading of the clock moves it one millisecond on.
+/// 2026-12-03T00:00:00.000Z; each reading of the clock moves it one millisecond on.
+/// The text of the shipped root prompt.
+pub const SHIPPED_ROOT_PROMPT: &str = "# Whoami\nYou are a fai agent who can chat and do things.\n";
+
 pub const CLOCK_START_MS: i64 = 1_796_256_000_000;
 
 pub struct StepClock {

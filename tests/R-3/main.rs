@@ -46,6 +46,12 @@ fn a_sequence_of_tree_operations_keeps_the_shape() {
         Box::new(|s| s.move_node(Placement::After, &tree.id("D"), &tree.id("A")).map(|_| ())),
         Box::new(|s| s.delete_subtree(&tree.id("C")).map(|_| ())),
         Box::new(|s| s.create_node(Placement::Before, &tree.id("A"), "new", &note_context()).map(|_| ())),
+        // A copy of doc under another root id: every interior id collides and is replaced.
+        Box::new(|s| {
+            let text = s.export_toml("doc")?.replace("[doc]", "[doc2]").replace("parent-node-id=doc\n", "parent-node-id=doc2\n");
+            s.import_toml(&text).map(|_| ())
+        }),
+        Box::new(|s| s.import_toml(&s.export_toml("other")?).map(|_| ())),
     ];
     for (i, step) in steps.iter().enumerate() {
         let _ = step(&mut store);

@@ -22,6 +22,16 @@ fn empty_name_and_value_are_accepted_by_both_creation_paths() {
 }
 
 #[test]
+fn toml_import_refuses_a_missing_context_and_accepts_empty_name_and_value() {
+    let mut store = memory_store();
+    let missing = "[doc]\nparent-node-id=\ncontent=\"\"";
+    assert!(matches!(store.import_toml(missing).unwrap_err(), StoreError::MissingContext { .. }));
+    assert!(store.find("doc").unwrap().is_none());
+    store.import_toml("[doc]\nparent-node-id=\ncontext=\"root::\"").unwrap();
+    assert_eq!(store.require("doc").unwrap().context(), Context::new("root", "", ""));
+}
+
+#[test]
 fn the_database_refuses_a_null_context_field() {
     let (mut store, raw, _) = file_store("r6_null");
     docmem(&mut store, "doc");
