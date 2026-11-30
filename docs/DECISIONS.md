@@ -506,6 +506,9 @@ What was decided, why, and what changed when. This is the only document that loo
 
 ## Records
 
+### 2026-11-30 — Old specs retired to browser/docs
+The ontology doc set replaced the old specs, so `SPEC_DOCMEM`, `SPEC_DOCMEM_ATOMICITY`, `SPEC_DOCMEM_SERIALIZATION`, `SPEC_DOCMEM_WIKI`, `SPEC_AGENTS`, `SPEC_DELEGATE`, `SPEC_CHAT`, `TASK_DELEGATION_SPEC`, the architecture log, the framework review and the conversion map moved to `browser/docs/` as the frozen record of the browser version. Nothing there is maintained. ONTOLOGY, CRITERIA and this file are the only design documents at the root, beside the whitepaper. This file takes over the architecture log's role: decisions and history go here and nowhere else. `CLAUDE.md` and the root `README.md` were rewritten to match, `browser/README.md` was added, and open backlog records that told the reader to update a spec or the log now say to update ONTOLOGY and CRITERIA and add an entry here. Code comments under `browser/js` that cite the old specs were left as they are.
+
 ### 2026-11-30 — Specs converted to the ontology doc set, agent and interface half
 ONTOLOGY, CRITERIA and DECISIONS now also replace SPEC_DELEGATE, SPEC_CHAT, TASK_DELEGATION_SPEC and SPEC_PYTOOL_PARSER. The code won where the specs disagreed with it:
 
@@ -540,7 +543,7 @@ ONTOLOGY, CRITERIA and DECISIONS replace SPEC_DOCMEM, SPEC_DOCMEM_ATOMICITY and 
 
 An independent check of the finished document against the code then found further faults in the JavaScript TOML reader (lines of content read as comments or section headers, a context with a quote or backslash that cannot be read back, a duplicate id silently accepted) and a copy that does not terminate when its target is inside its source. The service's rules avoid each.
 
-The full map, including the rulings, is `docs/CONVERSION_MAP.md`.
+The full map, including the rulings, is `browser/docs/CONVERSION_MAP.md`.
 
 ### 2026-11-30 — Browser app moved under browser/
 `index.html`, `css/`, `js/` and `favicon.svg` moved to `browser/` so the root is free for the service. The served URLs did not change.

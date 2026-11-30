@@ -12,7 +12,7 @@ Open decisions before this becomes a task:
 2. What ends it: the session token budget alone (recommended), or also a max_rounds key per template, or a convergence check that stops when a full round changes nothing.
 3. Where templates live: in the task docmem as "standing" nodes (recommended, visible to workers and the user alike), or in a separate docmem named by the task root.
 
-Also to settle: whether workers see the templates in their context and may edit them, and how a round is marked in the tree so folded passes from different rounds can be told apart. Update docs/TASK_DELEGATION_SPEC.md (Task Selection, Start and Stop) and append a docs/ARCHITECTURE_LOG.md entry when built.
+Also to settle: whether workers see the templates in their context and may edit them, and how a round is marked in the tree so folded passes from different rounds can be told apart. Update docs/ONTOLOGY.md and docs/CRITERIA.md (task selection, start and stop) and add a docs/DECISIONS.md entry when built.
 ----
 Score:   70
 ID: requeue-fold-ucm6

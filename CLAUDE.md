@@ -6,9 +6,27 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Fai Helpers is a browser-based agent framework centered around **Docmem**, a hierarchical document memory system. LLM agents maintain structured memory, work through a task queue held in a docmem, and operate with explicit context management.
 
-## Running and Testing
+## Specifications
 
-Pure browser ES modules, no build step or bundler. The app lives in `browser/` (`index.html`, `css/`, `js/`); specs, the backlog and TOML fixtures stay at the repository root. Serve `browser/` over HTTP with `npx serve browser -l 8137` (or `just up`) and open `http://localhost:8137` (`file://` won't work — ES modules require HTTP). CDN dependencies: DuckDB WASM (dynamic import), gpt-tokenizer. Tests: open `js/bash/test_command_parser.html`, `js/pytool/test_pytool_parser.html`, `js/test_task_harness.html`, and `js/test_command_router.html` under the served root (files in `browser/js/`). No automated test suite.
+The design is the ontology doc set at the root, and it is the authoritative source for system behavior:
+
+- `docs/ONTOLOGY.md` — the implementation reference: purpose, entities, invariants, rules, interface, numbers
+- `docs/CRITERIA.md` — every rule as input and expected output rows, each owning a test directory
+- `docs/DECISIONS.md` — decisions, records and deliberately-left-out items
+
+When changing behavior, update ONTOLOGY and CRITERIA to the new current state. ONTOLOGY and CRITERIA describe the system as it is, without history or justification. Decisions, rationale and history go only in `docs/DECISIONS.md`: add an entry or a dated History line in the same change. Use the `ontology-spec` skill for the format.
+
+`browser/` is frozen. It is the browser implementation, kept as a record and not maintained. Its specs, architecture log and reviews live in `browser/docs/` and describe it only. Do not edit anything under `browser/` unless a task says to, and do not update `browser/docs/`.
+
+`docs/WHITEPAPER_NARRATIVE_COHERENCE_ENGINE.md` is the fiction-generation design the framework is built toward.
+
+## Legacy: browser implementation (frozen)
+
+Everything below describes the frozen browser version in `browser/`, not the current design.
+
+### Running and Testing
+
+The browser app is frozen. Pure browser ES modules, no build step or bundler. The app lives in `browser/` (`index.html`, `css/`, `js/`); the backlog and TOML fixtures stay at the repository root. Serve `browser/` over HTTP with `npx serve browser -l 8137` (or `just up`) and open `http://localhost:8137` (`file://` won't work — ES modules require HTTP). CDN dependencies: DuckDB WASM (dynamic import), gpt-tokenizer. Tests: open `js/bash/test_command_parser.html`, `js/pytool/test_pytool_parser.html`, `js/test_task_harness.html`, and `js/test_command_router.html` under the served root (files in `browser/js/`). No automated test suite.
 
 **Regenerate parsers** after editing `.pegjs` grammars:
 ```
@@ -16,9 +34,9 @@ npx peggy --format es -o browser/js/bash/command_parser.js browser/js/bash/comma
 npx peggy --format es -o browser/js/pytool/pytool_parser.js browser/js/pytool/pytool.pegjs
 ```
 
-## Architecture
+### Architecture
 
-### Docmem (Core)
+#### Docmem (Core)
 
 Hierarchical tree stored in DuckDB WASM (in-memory, single shared connection). Each docmem is identified by its root node ID (`parentId = null`).
 
@@ -26,15 +44,15 @@ Hierarchical tree stored in DuckDB WASM (in-memory, single shared connection). E
 
 **Node fields:** `id`, `parentId`, `text`, `order`, `tokenCount`, `contextType`, `contextName`, `contextValue`, `readonly`, `hash`. Nodes are differentiated by context metadata, not explicit types. Ordering uses 20%-weighted decimal interpolation. Readonly nodes (imported files) cannot be modified — agents create sibling "note" nodes instead.
 
-### Agent System & Chat Flow
+#### Agent System & Chat Flow
 
-Each agent is identified by its chat docmem root ID. The agent loop is specified in `docs/SPEC_DELEGATE.md`; task orchestration in `docs/TASK_DELEGATION_SPEC.md`.
+Each agent is identified by its chat docmem root ID. The agent loop is specified in `browser/docs/SPEC_DELEGATE.md`; task orchestration in `browser/docs/TASK_DELEGATION_SPEC.md`.
 
 **Execution flow:** User input → `chat.js:sendMessage()` → `AgentLoop.run()` → `DocmemChat.buildMessageList()` (constructs messages from docmem tree) → `OpenRouterAPI.chat()` (OpenRouter.ai, OpenAI-compatible protocol) → extract `` ```pytool `` blocks → `parsePytool()` → `command_router.js` dispatches to `DocmemCommands` or `SystemCommands`. Loop iterates until no more tool calls, or `suspend()`/`finish()` is called.
 
 **Task harness:** `browser/js/task_harness.js` (`TaskHarness`) is bound to one task docmem, selects the next task node in preorder, runs an AgentLoop on it with a scoped read-set (`DocmemChat` `readSet`/`lensId` options), and writes the `{key=value}` state block at the start of the task text. `suspend()` and `finish(summary)` end a run; `finish` folds the task under a summary node. Driven by the Tasks tab (`browser/js/tasks_panel.js`).
 
-### Command Parsers
+#### Command Parsers
 
 Two PEG-based parsers (bash-style and Python-style tool calls):
 - `browser/js/bash/command.pegjs` → `command_parser.js` (generated — do not edit)
@@ -43,7 +61,7 @@ Two PEG-based parsers (bash-style and Python-style tool calls):
 
 **Command handlers:** `browser/js/docmem_tools/docmem_commands.js`, `browser/js/system_tools/system_commands.js`
 
-### Persistence
+#### Persistence
 
 - **TOML** (`browser/js/persist/toml.js`) — Full docmem state export/import (nodes default `readonly = 0`)
 - **Line/Paragraph import** (`browser/js/persist/line.js`, `paragraph.js`) — Text file import as readonly sibling nodes
@@ -51,17 +69,11 @@ Two PEG-based parsers (bash-style and Python-style tool calls):
 
 Database is in-memory only — data lost on reload unless saved to TOML or restored from the autosave.
 
-### UI
+#### UI
 
 Five tabs: Chat (OpenRouter API + command parsing), Tasks (task harness, `browser/js/tasks_panel.js`), View (read-only exploration), Docmem (tree CRUD), Persist (save/load/import). Tab plumbing lives in `browser/js/index.js`.
 
-## Specifications
-
-`docs/ARCHITECTURE_LOG.md` is an append-only record of architectural decisions: deltas and rationale go there. Specs, code, and comments describe the system as built, in its current state, without history or justification. When making an architectural change, append a log entry and update the affected spec to the new current state.
-
-`SPEC_*.md` files are the **authoritative source** for system behavior. When modifying core behavior, always consult and update relevant specs, which live in `docs/`: `SPEC_DOCMEM.md`, `SPEC_DOCMEM_ATOMICITY.md`, `SPEC_DOCMEM_SERIALIZATION.md`, `SPEC_DOCMEM_WIKI.md`, `SPEC_AGENTS.md`, `SPEC_DELEGATE.md`, `SPEC_CHAT.md` — plus the parser specs `browser/js/bash/SPEC_COMMAND_PARSER.md` and `browser/js/pytool/SPEC_PYTOOL_PARSER.md`.
-
-## DuckDB WASM Patterns
+### DuckDB WASM Patterns
 
 Critical differences from SQLite:
 
@@ -72,7 +84,7 @@ Critical differences from SQLite:
 - **All async** — Every Docmem method returns a Promise
 - **Column name mapping** — SQL: `parent_id`, `order_value`, `token_count`, `context_type`, `context_name`, `context_value`; JS: camelCase (`parentId`, `order`, `tokenCount`, etc.)
 
-## Common Pitfalls
+### Common Pitfalls
 
 1. **Never edit generated parsers** — `command_parser.js` and `pytool_parser.js` are generated from `.pegjs` via Peggy
 2. **Readonly nodes** — Updates fail on readonly nodes; create note nodes as siblings instead

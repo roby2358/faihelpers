@@ -4,7 +4,7 @@ A browser-based agent framework centered around **Docmem**, a hierarchical docum
 
 ## Getting Started
 
-No build step required. The app lives in `browser/`. Serve that directory over HTTP and open `index.html`. ES modules require HTTP, so `file://` won't work.
+No build step required. The browser app lives in `browser/`; it is frozen (see `browser/README.md`). Serve that directory over HTTP and open `index.html`. ES modules require HTTP, so `file://` won't work.
 
 ```bash
 npx serve browser -l 8137
@@ -40,10 +40,11 @@ With [`just`](https://github.com/casey/just) installed, `just up` and `just down
 
 ## Documentation
 
-- `docs/SPEC_*.md` — authoritative specifications of current behavior (docmem, chat, delegation, serialization, parsers)
-- `docs/ARCHITECTURE_LOG.md` — append-only record of architectural decisions and their rationale
+- `docs/ONTOLOGY.md` — the authoritative design: purpose, entities, invariants, rules, interface, numbers
+- `docs/CRITERIA.md` — the rules as input and expected-output rows, each owning its tests
+- `docs/DECISIONS.md` — decisions with alternatives and reasons, dated records, and what was deliberately left out
 - `docs/WHITEPAPER_NARRATIVE_COHERENCE_ENGINE.md` — the fiction-generation design the framework is built toward
-- `docs/FRAMEWORK_REVIEW.md` — architecture and code review, kept current as findings are resolved
+- `browser/README.md` and `browser/docs/` — the frozen browser implementation and the specs that describe it (no longer maintained)
 - `CLAUDE.md` — orientation for coding agents working in this repo
 
 ## Dependencies
