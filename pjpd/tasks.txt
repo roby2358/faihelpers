@@ -243,3 +243,87 @@ Updated: 2026-09-12T19:30:06Z
 ON HOLD (2026-09-12): models get tool-happy, and a command that lets them read more would let them blow up their own context. The docmem_create hook that adds a created docmem to the live read-set and the task's `read` key is expected to cover the observed problem. Revisit only if a run shows a worker starved of context it cannot get by creating a docmem or by a user-set `read=` key.
 
 Original proposal: give agents explicit control over which docmem nodes are expanded into their context: commands to add a node (or docmem root) to the context and to remove one, usable by both the chat agent and task workers. Today only task workers have a read-set, built from the task's `read` state key and extended automatically when the worker creates a docmem; the chat agent sees every non-chat docmem and docmem_focus narrows one docmem to a subtree. Design so the new commands and the read-set are one mechanism, not two: e.g. the add/remove commands edit the task's `read` key when run by a worker, and edit an equivalent per-chat list when run by the chat agent, with docmem_focus either folded in or clearly subordinate. The commands must take effect on the live read-set for the next model call, not only at the next run: the read-set is currently computed once at run start, so a worker that writes `read=` into its own state block sees nothing until it suspends and reruns. The worker task message must name the commands (or the `read` key); today nothing the worker sees mentions the read-set, which is why a worker that had every chapter id from search and docmem_structure spent 78 turns reconstructing the story from snippets. Update docs/ONTOLOGY.md and docs/CRITERIA.md (worker context, task message, docmem context messages), add a docs/DECISIONS.md entry, and update the docmem_focus result text, which currently promises a full-tree serialization that a scoped read-set does not honor.
+----
+Priority:   45
+Status: ToDo
+ID: toml-colon-r7wi
+Created: 2026-11-30T02:58:15Z
+Updated: 2026-11-30T07:02:05Z
+
+Fix TOML import in the browser app for context values that contain a colon.
+
+Goal: a task docmem or chat docmem saved to TOML loads back. Today parseContext in browser/js/persist/toml.js splits the context string on every colon and returns three nulls unless there are exactly three parts; the Node constructor then throws "contextType, contextName, and contextValue are required". Task docmem roots and chat roots hold an ISO timestamp in context_value, so they cannot be imported, and Restore autosave on the Persist tab fails for them.
+
+Design: parseContext splits on the first two colons only; everything after the second colon is the context value. A string with fewer than two colons stays an error. formatContext is unchanged.
+
+Done when: a test case shows parseContext("task_list:tasks:2026-09-13T23:35:40.026Z") returns type task_list, name tasks and the full timestamp as value; a task docmem with one task saved from the Persist tab loads back through Load .toml; Restore autosave restores a task docmem.
+----
+Priority:   40
+Status: ToDo
+ID: toml-space-v6kk
+Created: 2026-11-30T02:58:15Z
+Updated: 2026-11-30T07:02:05Z
+
+Preserve leading and trailing whitespace of node content through TOML export and import in the browser app.
+
+Goal: content round-trips exactly. Today unescapeMultilineString in browser/js/persist/toml.js trims the value, so content that begins or ends with spaces or blank lines comes back shortened.
+
+Design: remove the trim from unescapeMultilineString. escapeValue writes a newline after the opening triple quote and before the closing one; the parser strips exactly those two newlines and nothing else. Content whose only special feature is leading or trailing whitespace is written in the triple-quoted form so the plain-quoted path needs no change.
+
+Done when: a round-trip test over contents "  two leading spaces", "trailing newline\n", "\n\nleading blank lines" and a paragraph ending in a double quote returns each string unchanged.
+----
+Priority:   40
+Status: ToDo
+ID: import-ro-8a3e
+Created: 2026-11-30T02:58:15Z
+Updated: 2026-11-30T07:02:05Z
+
+Mark nodes created by text-file upload as readonly in the browser app.
+
+Goal: imported source text cannot be edited, as the docmem design states (agents write beside readonly nodes, not over them). Today browser/js/persist/line.js and browser/js/persist/paragraph.js pass readonly 0 to createAndInsertNode.
+
+Design: both importers pass readonly 1 for every node they create. The root they create stays writable.
+
+Done when: after uploading a text file by lines and another by paragraphs, docmem_update_content on an imported node fails with "Cannot update readonly node", and the Docmem tab shows the nodes as readonly.
+----
+Priority:   40
+Status: ToDo
+ID: toml-block-dzjq
+Created: 2026-11-30T03:07:57Z
+Updated: 2026-11-30T07:02:05Z
+
+Make multi-line content survive TOML import in the browser app when its lines look like TOML syntax.
+
+Goal: any text exported to TOML imports back unchanged. Today parseToml in browser/js/persist/toml.js tests each line for blank, comment (#) and section header ([...]) before it checks whether a triple-quoted content block has just opened, and parseMultilineString ends a block at any line whose trimmed text ends in three double quotes. So content whose first line starts with # loses that line, content whose first line looks like [x] starts a new section, leading blank lines vanish, and content with three double quotes at a line end is cut short. A context value containing a double quote or backslash is exported as a triple-quoted block that the importer cannot read at all.
+
+Design: in parseToml, check state.inMultilineString first, before the blank, comment and section tests. In parseMultilineString, close the block only on a line that is exactly three double quotes, and unescape backslash-triple-quote inside. In serializeSection, write the context with a one-line double-quoted form that escapes backslash and double quote, never the triple-quoted form.
+
+Done when: a round-trip test page case passes for contents "# Title\nbody", "[x]\nbody", "\n\nafter blanks", a content with three double quotes at the end of its first line, and a node whose context value contains a double quote.
+----
+Priority:   40
+Status: ToDo
+ID: copy-loop-dni7
+Created: 2026-11-30T03:07:57Z
+Updated: 2026-11-30T07:02:05Z
+
+Stop docmem_copy_node from running forever when the target is inside the copied subtree, in the browser app.
+
+Goal: copying a node under itself, under one of its descendants, or beside one of its own children finishes and copies the subtree as it stood. Today copyNodeRecursive in browser/js/docmem_tools/docmem.js inserts each copy and then reads the source's children, so a copy placed inside its own source is picked up as a child to copy, without end. (Found by reading the code; not yet reproduced.)
+
+Design: read the whole source subtree (ids, fields, child order) into memory before inserting anything, then insert the copy from that snapshot.
+
+Done when: browser/js/test_command_router.html has a case where docmem_copy_node("append-child", X, X) on a node X with two children returns, X then has three children, and the new child has exactly two children.
+----
+Priority:   35
+Status: ToDo
+ID: create-empty-88g9
+Created: 2026-11-30T02:58:15Z
+Updated: 2026-11-30T07:02:05Z
+
+Refuse an empty root id in docmem_create in the browser app.
+
+Goal: no docmem can have the empty string as its root id. Today DocmemCommands.create in browser/js/docmem_tools/docmem_commands.js validates the id with empty allowed, so docmem_create("") creates such a root.
+
+Design: create() validates the root id as 1 to 24 characters after trimming and fails with "docmem_create requires root-id to be a string of length 1 to 24" otherwise.
+
+Done when: browser/js/test_command_router.html has a case showing docmem_create("") and docmem_create("   ") fail with that message and create no root.
